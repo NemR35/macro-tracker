@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Macros">
+<title>Macro Tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef1f4;--card:#fff;--ink:#17202b;--soft:#5b6673;--line:#cdd4dc;--p:#c8333a;--c:#b98900;--f:#2062b8;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#121820;--card:#1b232d;--ink:#eef1f4;--soft:#9aa6b4;--line:#34404e;--p:#ff6b70;--c:#f0bd30;--f:#69a7f5}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Barlow,system-ui,sans-serif;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom)}
+main{max-width:520px;margin:auto;padding:16px 0 40px}
+h1{font:700 32px "Barlow Condensed",sans-serif;margin:0 0 12px}
+input,button{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--card);width:100%;min-width:0}
+button{font-weight:600;cursor:pointer}
+.main{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+form{display:grid;gap:8px;margin:16px 0}
+.row{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+label{font-size:13px;color:var(--soft)}
+#totals div{border-top:6px solid var(--ink);padding-top:4px}
+#totals b{display:block;font:700 34px "Barlow Condensed",sans-serif}
+#totals div:nth-child(2){border-color:var(--p)}#totals div:nth-child(3){border-color:var(--c)}#totals div:nth-child(4){border-color:var(--f)}
+li{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line)}
+ul{list-style:none;padding:0}li button{width:auto}small{display:block;color:var(--soft)}
+#msg{color:var(--p)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>Macro Tracker</h1>
+<p id="msg" role="status"></p>
+<form id="auth">
+  <label>Email<input id="email" type="email" autocomplete="username" required></label>
+  <label>Password<input id="pass" type="password" autocomplete="current-password" minlength="8" required></label>
+  <button class="main" value="in">Sign in</button>
+  <button value="up">Create account</button>
+</form>
+<section id="app" hidden>
+  <input id="day" type="date" aria-label="Day">
+  <div id="totals" class="row" style="margin-top:16px"></div>
+  <form id="add">
+    <label>Food<input name="name" required></label>
+    <div class="row">
+      <label>Calories<input name="calories" type="number" min="0" step="any" inputmode="decimal" required></label>
+      <label>Protein g<input name="protein" type="number" min="0" step="any" inputmode="decimal"></label>
+      <label>Carbs g<input name="carbs" type="number" min="0" step="any" inputmode="decimal"></label>
+      <label>Fat g<input name="fat" type="number" min="0" step="any" inputmode="decimal"></label>
+    </div>
+    <button class="main">Add food</button>
+  </form>
+  <ul id="list"></ul>
+  <button id="out">Sign out</button>
+</section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const say = t => $("msg").textContent = t || "";
+if (SUPABASE_URL.startsWith("PASTE")) say("Add your Supabase values to config.js.");
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const today = () => new Date().toLocaleDateString("en-CA");
+const keys = ["calories","protein","carbs","fat"];
+$("day").value = today();
+
+async function load() {
+  const { data, error } = await db.from("entries").select("*")
+    .eq("eaten_on", $("day").value).order("created_at");
+  if (error) return say("Couldn’t load: " + error.message);
+  say();
+  $("totals").replaceChildren(...keys.map(k => {
+    const d = document.createElement("div"), b = document.createElement("b");
+    b.textContent = Math.round(data.reduce((s, e) => s + Number(e[k]), 0));
+    d.append(b, k);
+    return d;
+  }));
+  $("list").replaceChildren(...data.map(e => {
+    const li = document.createElement("li"), t = document.createElement("span"),
+      s = document.createElement("small"), x = document.createElement("button");
+    s.textContent = `${e.calories} cal, P ${e.protein}, C ${e.carbs}, F ${e.fat}`;
+    t.append(e.name, s);
+    x.textContent = "Delete";
+    x.onclick = async () => {
+      const { error } = await db.from("entries").delete().eq("id", e.id);
+      error ? say("Couldn’t delete: " + error.message) : load();
+    };
+    li.append(t, x);
+    return li;
+  }));
+}
+
+$("auth").onsubmit = async ev => {
+  ev.preventDefault();
+  const cred = { email: $("email").value, password: $("pass").value };
+  const up = ev.submitter?.value === "up";
+  if (up) cred.options = { emailRedirectTo: location.href.split("#")[0] };
+  const { data, error } = up ? await db.auth.signUp(cred) : await db.auth.signInWithPassword(cred);
+  say(error ? error.message : data.session ? "" : "Check your email to confirm, then sign in.");
+};
+$("add").onsubmit = async ev => {
+  ev.preventDefault();
+  const form = ev.target, f = Object.fromEntries(new FormData(form));
+  keys.forEach(k => f[k] = Number(f[k]) || 0);
+  const { error } = await db.from("entries").insert({ ...f, eaten_on: $("day").value });
+  if (error) return say("Not saved: " + error.message);
+  form.reset();
+  load();
+};
+$("day").onchange = load;
+$("out").onclick = () => db.auth.signOut();
+db.auth.onAuthStateChange((_, session) => {
+  $("auth").hidden = !!session;
+  $("app").hidden = !session;
+  if (session) setTimeout(load);
+});
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && !$("app").hidden) load();
+});
+</script>
+</body>
+</html>
