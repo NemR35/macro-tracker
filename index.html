@@ -85,7 +85,11 @@ label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
 .mhead{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0}
 .mhead h2{font-size:19px;display:flex;align-items:baseline;gap:8px}
 .mhead .k{font:500 14px Outfit,sans-serif;color:var(--mute)}
-.entry{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:14px;row-gap:2px;align-items:center;width:100%;text-align:left;padding:11px 0;border-top:1px solid var(--line);border-radius:0}
+.entry{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line)}
+.emain{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:14px;row-gap:2px;align-items:center;flex:1;min-width:0;text-align:left;padding:11px 0;border-radius:0}
+.del{width:36px;height:36px;border-radius:18px;background:#FBE3DE;color:var(--err);display:flex;align-items:center;justify-content:center;flex:none}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(92px + env(safe-area-inset-bottom));z-index:50;background:var(--ink);color:#fff;border-radius:16px;padding:10px 12px 10px 16px;display:flex;align-items:center;gap:12px;width:max-content;max-width:calc(100% - 32px);font-weight:500}
+#toast button{color:#F2C14E;font-weight:700;padding:6px 8px;height:auto}
 .entry .nm{font-weight:600;font-size:15px;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}
 .entry .sub{font-size:13px;color:var(--mute)}
 .entry .mac{display:flex;gap:12px;font-size:13px;color:var(--mute);margin-top:2px}
@@ -345,7 +349,7 @@ details summary{cursor:pointer;font-weight:600;padding:10px 0}
   <h2 id="eTitle">Add food</h2><p class="smsg" role="status"></p>
   <label>Name<input id="eName" required></label>
   <label id="eMealWrap">Meal<select id="eMeal"></select></label>
-  <label id="eAmtWrap"><span id="eAmtLabel"></span><input id="eAmt" type="number" min="0" step="any" inputmode="decimal"></label>
+  <div id="eAmtWrap" class="row" style="align-items:flex-end"><label style="width:96px;flex:none">Amount<input id="eAmt" type="number" min="0" step="any" inputmode="decimal"></label><label style="flex:1">Unit<select id="eUnit"></select></label></div>
   <div class="grid4"><label>Calories<input id="eCal" type="number" min="0" step="any" inputmode="decimal" required></label><label>Protein g<input id="eP" type="number" min="0" step="any" inputmode="decimal"></label><label>Carbs g<input id="eC" type="number" min="0" step="any" inputmode="decimal"></label><label>Fat g<input id="eF" type="number" min="0" step="any" inputmode="decimal"></label></div>
   <div class="row"><button class="btn" style="flex:1" id="eSave">Add to log</button><button type="button" class="btn alt" style="flex:1" data-close="entrySheet">Cancel</button></div>
   <button type="button" class="btn danger" id="eDelete" hidden>Delete entry</button>
@@ -463,11 +467,15 @@ document.addEventListener("click", e => { const c = e.target.closest("[data-clos
 document.addEventListener("keydown", e => { if (e.key === "Escape") { const o = [...document.querySelectorAll(".sheet:not([hidden])")].pop(); if (o) closeSheet(o.id); } });
 
 /* ---------- food shapes ---------- */
-const usdaToFood = f => ({
-  name: f.brand ? `${f.name} (${f.brand})` : f.name, unit: "g", denom: 100, per: f.per100,
-  amount: f.serving && /^g/i.test(f.serving.unit) ? f.serving.size : 100,
-  sub: `${f.brand ? f.brand + ", " : ""}per 100 g: ${f.per100.calories} cal, P ${f.per100.protein}, C ${f.per100.carbs}, F ${f.per100.fat}` + (f.serving ? `, serving ${f.serving.size} ${f.serving.unit}` : "")
-});
+const usdaToFood = f => {
+  const sv = f.serving && /^g/i.test(f.serving.unit) && f.serving.size > 0 ? f.serving : null;
+  return {
+    id: f.id, type: f.type,
+    name: f.brand ? `${f.name} (${f.brand})` : f.name, unit: "g", denom: 100, per: f.per100, tag: f.brand ? "" : "Generic",
+    portions: sv ? [{ label: "serving", note: sv.household || "", grams: sv.size }] : [],
+    sub: `${f.brand ? f.brand + ", " : ""}per 100 g: ${f.per100.calories} cal, P ${f.per100.protein}, C ${f.per100.carbs}, F ${f.per100.fat}` + (f.serving ? `, serving ${f.serving.size} ${f.serving.unit}` : "")
+  };
+};
 const customToFood = c => ({
   name: c.name, unit: "serving", denom: 1, serving: c.serving || "1 serving", amount: 1, tag: "My food", barcode: c.barcode,
   per: { calories: num(c.calories), protein: num(c.protein), carbs: num(c.carbs), fat: num(c.fat) },
@@ -493,7 +501,7 @@ function makeSearcher(input, list, onPick) {
   async function run(q) {
     const loc = local(q);
     renderResults(list, loc, onPick);
-    if (q.length < 5) return say(loc.length ? "" : "Type at least 5 letters to search the food database.");
+    if (q.length < 3) return say(loc.length ? "" : "Type at least 3 letters to search the food database.");
     const key = q.toLowerCase(), mine = ++seq;
     let foods = cache.get(key);
     if (!foods) {
@@ -518,7 +526,7 @@ function makeSearcher(input, list, onPick) {
     clearTimeout(timer); seq++;
     const q = input.value.trim();
     if (q.length < 2) { list.replaceChildren(); return say(); }
-    timer = setTimeout(() => run(q), q.length < 5 ? 0 : 450);
+    timer = setTimeout(() => run(q), q.length < 3 ? 0 : 450);
   });
   return { run, clear() { seq++; clearTimeout(timer); input.value = ""; list.replaceChildren(); } };
 }
@@ -526,8 +534,24 @@ function makeSearcher(input, list, onPick) {
 /* ---------- entry sheet (add, edit, ingredient) ---------- */
 let E = null;
 $("eMeal").replaceChildren(...MEALS.map(m => h("option", { value: m }, m)));
+const PORTIONS = new Map();
+async function getPortions(f) {
+  if (!f.id || f.type === "Branded") return [];
+  if (PORTIONS.has(f.id)) return PORTIONS.get(f.id);
+  try {
+    const { data } = await db.functions.invoke("food-search", { body: { id: f.id } });
+    const list = Array.isArray(data?.portions) ? data.portions.map(p => ({ label: String(p.label).replace(/\s*\(.*?\)/g, "").trim() || "portion", grams: num(p.grams) })).filter(p => p.grams > 0) : [];
+    PORTIONS.set(f.id, list); return list;
+  } catch { return []; }
+}
+function fillUnits(keep) {
+  const f = E.food, sel = $("eUnit");
+  sel.replaceChildren(...E.units.map((u, i) => h("option", { value: i }, u.g ? "grams" : u.serv ? `servings (${f.serving})` : `${u.label}${u.note ? " · " + u.note : ""} (${r1(u.grams)} g)`)));
+  const at = keep != null ? E.units.findIndex(u => u.label === keep) : -1;
+  sel.value = String(at >= 0 ? at : 0);
+}
 function openEntry(o) {
-  E = o;
+  E = o; E.touched = false;
   $("eTitle").textContent = o.title;
   $("eName").value = o.name || "";
   $("eMealWrap").hidden = o.meal == null;
@@ -536,8 +560,26 @@ function openEntry(o) {
   const m = o.macros || {};
   ["eCal", "eP", "eC", "eF"].forEach((id, i) => $(id).value = o.food ? "" : (m[["calories", "protein", "carbs", "fat"][i]] ?? ""));
   if (o.food) {
-    $("eAmtLabel").textContent = o.food.unit === "g" ? "Amount in grams" : `Amount in servings (${o.food.serving})`;
-    $("eAmt").value = o.food.amount; scaleEntry();
+    const f = o.food;
+    if (f.unit === "g") {
+      const own = (f.portions || []).map(p => ({ ...p }));
+      E.units = [...own, { label: "grams", grams: 1, g: true }];
+      fillUnits(); $("eAmt").value = own.length ? 1 : f.amount;
+      if (f.id && f.type !== "Branded") {
+        const mine = E;
+        getPortions(f).then(list => {
+          if (E !== mine || !list.length) return;
+          const cur = E.touched ? E.units[+$("eUnit").value]?.label : null;
+          E.units = [...own, ...list.map(p => ({ ...p })), { label: "grams", grams: 1, g: true }];
+          fillUnits(cur);
+          if (!E.touched) { $("eUnit").value = String(own.length); $("eAmt").value = 1; }
+          scaleEntry();
+        });
+      }
+    } else {
+      E.units = [{ label: "serving", grams: 1, serv: true }]; fillUnits(); $("eAmt").value = f.amount;
+    }
+    scaleEntry();
   }
   $("eSave").textContent = o.saveLabel || "Add to log";
   $("eDelete").hidden = !o.onDelete; $("eDelete").textContent = o.deleteLabel || "Delete entry";
@@ -545,17 +587,23 @@ function openEntry(o) {
   (o.food ? $("eAmt") : $("eName").value ? $("eCal") : $("eName")).focus();
 }
 function scaleEntry() {
-  const f = E?.food, a = num($("eAmt").value); if (!f || !(a > 0)) return;
-  const k = a / f.denom;
+  const f = E?.food, a = num($("eAmt").value), u = E?.units?.[+$("eUnit").value]; if (!f || !u || !(a > 0)) return;
+  const k = a * u.grams / f.denom;
   $("eCal").value = Math.round(f.per.calories * k);
   $("eP").value = r1(f.per.protein * k); $("eC").value = r1(f.per.carbs * k); $("eF").value = r1(f.per.fat * k);
 }
-$("eAmt").addEventListener("input", scaleEntry);
+$("eAmt").addEventListener("input", () => { if (E) E.touched = true; scaleEntry(); });
+$("eUnit").addEventListener("change", () => { if (E) E.touched = true; scaleEntry(); });
 $("entryForm").onsubmit = async ev => {
   ev.preventDefault();
   let name = $("eName").value.trim(); if (!name) return say("Enter a name.");
   const a = num($("eAmt").value);
-  if (E.food) name = E.food.unit === "g" ? `${name}, ${a} g` : (a !== 1 ? `${name} × ${a}` : name);
+  if (E.food) {
+    const u = E.units[+$("eUnit").value];
+    if (u.g) name = `${name}, ${a} g`;
+    else if (u.serv) name = a !== 1 ? `${name} × ${a}` : name;
+    else name = `${name}, ${a} ${u.label}${a !== 1 && !/s$/.test(u.label) && u.label !== "serving" ? "" : ""} (${r1(a * u.grams)} g)`;
+  }
   const row = { name, calories: num($("eCal").value), protein: num($("eP").value), carbs: num($("eC").value), fat: num($("eF").value) };
   if (E.meal != null) row.meal = $("eMeal").value;
   $("eSave").disabled = true;
@@ -608,7 +656,8 @@ function renderToday() {
 }
 function splitEntry(raw) {
   let name = String(raw || ""), amt = "", brand = "", m;
-  if ((m = name.match(/^(.*?),\s*([\d.]+\s?g)$/i))) { name = m[1]; amt = m[2].replace(/\s?g$/i, " g"); }
+  if ((m = name.match(/^(.*?),\s*([\d.]+\s[^,()]*\([\d.]+\s?g\))$/))) { name = m[1]; amt = m[2]; }
+  else if ((m = name.match(/^(.*?),\s*([\d.]+\s?g)$/i))) { name = m[1]; amt = m[2].replace(/\s?g$/i, " g"); }
   else if ((m = name.match(/^(.*?)\s×\s([\d.]+)$/))) { name = m[1]; amt = `× ${m[2]}`; }
   if ((m = name.match(/^(.*?)\s*\(([^()]+)\)$/))) { name = m[1]; brand = m[2]; }
   const nice = t => /[A-Z]/.test(t) && t === t.toUpperCase() ? t.toLowerCase().replace(/(^|[\s(\/-])([a-z])/g, (_, p, c) => p + c.toUpperCase()) : t;
@@ -617,11 +666,30 @@ function splitEntry(raw) {
 function entryRow(x) {
   const { name, brand, amt } = splitEntry(x.name), sub = [brand, amt].filter(Boolean).join(" · ");
   const mac = (c, l, v) => h("span", {}, h("i", { style: `background:${c}` }), `${l} ${r1(num(v))}`);
-  return h("button", { type: "button", class: "entry", onclick: () => editEntry(x), "aria-label": `Edit ${x.name}` },
-    h("div", { class: "nm" }, name),
-    sub ? h("div", { class: "sub" }, sub) : null,
-    h("div", { class: "mac" }, mac("var(--peach)", "P", x.protein), mac("var(--lemon)", "C", x.carbs), mac("var(--leaf)", "F", x.fat)),
-    h("div", { class: "cal" }, fmt(num(x.calories)), h("small", {}, "kcal")));
+  return h("div", { class: "entry" },
+    h("button", { type: "button", class: "emain", onclick: () => editEntry(x), "aria-label": `Edit ${x.name}` },
+      h("div", { class: "nm" }, name),
+      sub ? h("div", { class: "sub" }, sub) : null,
+      h("div", { class: "mac" }, mac("var(--peach)", "P", x.protein), mac("var(--lemon)", "C", x.carbs), mac("var(--leaf)", "F", x.fat)),
+      h("div", { class: "cal" }, fmt(num(x.calories)), h("small", {}, "kcal"))),
+    h("button", { type: "button", class: "del", title: "Remove", "aria-label": `Remove ${name}`, onclick: () => quickDelete(x) }, ic('<path d="M5 12h14"/>')));
+}
+let toastTimer;
+function toast(text, undo) {
+  let t = $("toast"); if (t) t.remove();
+  t = h("div", { id: "toast", role: "status" }, text, undo ? h("button", { type: "button", onclick: () => { t.remove(); undo(); } }, "Undo") : null);
+  document.body.append(t); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.remove(), 7000);
+}
+async function quickDelete(x) {
+  const { error } = await db.from("entries").delete().eq("id", x.id);
+  if (error) return fail("Couldn’t delete", error);
+  say();
+  await Promise.all([loadEntries(), loadRecent()]);
+  toast(`Removed ${splitEntry(x.name).name}`, async () => {
+    const { error: e2 } = await db.from("entries").insert({ name: x.name, meal: x.meal, calories: x.calories, protein: x.protein, carbs: x.carbs, fat: x.fat, eaten_on: x.eaten_on });
+    if (e2) return fail("Couldn’t undo", e2);
+    await Promise.all([loadEntries(), loadRecent()]);
+  });
 }
 async function copyYesterday(m) {
   const { data, error } = await db.from("entries").select("*").eq("eaten_on", addDays(S.day, -1)).eq("meal", m);
