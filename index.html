@@ -14,18 +14,21 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Barlow,system-ui,sans-serif;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom)}
 main{max-width:520px;margin:auto;padding:16px 0 40px}
 h1{font:700 32px "Barlow Condensed",sans-serif;margin:0 0 12px}
+h2{font:700 22px "Barlow Condensed",sans-serif;margin:20px 0 4px}
 input,button{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--card);width:100%;min-width:0}
 button{font-weight:600;cursor:pointer}
 .main{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-form{display:grid;gap:8px;margin:16px 0}
+form{display:grid;gap:8px;margin:12px 0}
 .row{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.pair{display:grid;grid-template-columns:1fr auto;gap:8px}.pair button{width:auto}
 label{font-size:13px;color:var(--soft)}
 #totals div{border-top:6px solid var(--ink);padding-top:4px}
 #totals b{display:block;font:700 34px "Barlow Condensed",sans-serif}
 #totals div:nth-child(2){border-color:var(--p)}#totals div:nth-child(3){border-color:var(--c)}#totals div:nth-child(4){border-color:var(--f)}
 li{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line)}
-ul{list-style:none;padding:0}li button{width:auto}small{display:block;color:var(--soft)}
-#msg{color:var(--p)}
+ul{list-style:none;padding:0;margin:8px 0}li button{width:auto}small{display:block;color:var(--soft)}
+#results li{padding:0}#results li button{width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;padding:10px 0}
+#msg{color:var(--p);min-height:1.4em;margin:0}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -42,8 +45,18 @@ ul{list-style:none;padding:0}li button{width:auto}small{display:block;color:var(
 <section id="app" hidden>
   <input id="day" type="date" aria-label="Day">
   <div id="totals" class="row" style="margin-top:16px"></div>
+
+  <h2>Find a food</h2>
+  <form id="find" class="pair">
+    <input id="q" type="search" placeholder="Try: greek yogurt, chicken breast, cheerios" aria-label="Search foods">
+    <button class="main">Search</button>
+  </form>
+  <ul id="results"></ul>
+
+  <h2>Add to this day</h2>
   <form id="add">
     <label>Food<input name="name" required></label>
+    <label>Amount in grams (fills in the macros for a searched food)<input id="grams" name="grams" type="number" min="1" step="any" inputmode="decimal"></label>
     <div class="row">
       <label>Calories<input name="calories" type="number" min="0" step="any" inputmode="decimal" required></label>
       <label>Protein g<input name="protein" type="number" min="0" step="any" inputmode="decimal"></label>
@@ -52,6 +65,8 @@ ul{list-style:none;padding:0}li button{width:auto}small{display:block;color:var(
     </div>
     <button class="main">Add food</button>
   </form>
+
+  <h2>Today's log</h2>
   <ul id="list"></ul>
   <button id="out">Sign out</button>
 </section>
@@ -65,6 +80,8 @@ if (SUPABASE_URL.startsWith("PASTE")) say("Add your Supabase values to config.js
 const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const today = () => new Date().toLocaleDateString("en-CA");
 const keys = ["calories","protein","carbs","fat"];
+const r1 = n => Math.round(n * 10) / 10;
+let base = null; // per-100 g values of the food picked from search
 $("day").value = today();
 
 async function load() {
@@ -93,6 +110,46 @@ async function load() {
   }));
 }
 
+function scale() {
+  const g = Number($("grams").value);
+  if (!base || !g) return;
+  const f = $("add").elements;
+  keys.forEach(k => f[k].value = k === "calories" ? Math.round(base[k] * g / 100) : r1(base[k] * g / 100));
+}
+
+$("find").onsubmit = async ev => {
+  ev.preventDefault();
+  const q = $("q").value.trim();
+  if (q.length < 2) return;
+  say("Searching…");
+  const { data, error } = await db.functions.invoke("food-search", { body: { query: q } });
+  if (error) {
+    let m = error.message;
+    try { m = (await error.context.json()).error || (error.context.status + " " + m); } catch {}
+    return say("Search failed: " + m);
+  }
+  if (data?.error) return say("Search failed: " + data.error);
+  say(data.foods.length ? "" : "No matches. Try a simpler word, or add it by hand below.");
+  $("results").replaceChildren(...data.foods.map(f => {
+    const li = document.createElement("li"), b = document.createElement("button"), s = document.createElement("small");
+    s.textContent = `${f.brand ? f.brand + ", " : ""}per 100 g: ${f.per100.calories} cal, P ${f.per100.protein}, C ${f.per100.carbs}, F ${f.per100.fat}`
+      + (f.serving ? `, serving ${f.serving.size} ${f.serving.unit}` : "");
+    b.append(f.name, s);
+    b.onclick = () => {
+      base = f.per100;
+      const f2 = $("add").elements;
+      f2.name.value = f.brand ? `${f.name} (${f.brand})` : f.name;
+      const grams = f.serving && /^g/i.test(f.serving.unit) ? f.serving.size : 100;
+      $("grams").value = grams;
+      scale();
+      $("add").scrollIntoView({ behavior: "smooth", block: "center" });
+    };
+    li.append(b);
+    return li;
+  }));
+};
+$("grams").oninput = scale;
+
 $("auth").onsubmit = async ev => {
   ev.preventDefault();
   const cred = { email: $("email").value, password: $("pass").value };
@@ -104,10 +161,12 @@ $("auth").onsubmit = async ev => {
 $("add").onsubmit = async ev => {
   ev.preventDefault();
   const form = ev.target, f = Object.fromEntries(new FormData(form));
+  const grams = Number(f.grams); delete f.grams;
+  if (base && grams) f.name = `${f.name}, ${grams} g`;
   keys.forEach(k => f[k] = Number(f[k]) || 0);
   const { error } = await db.from("entries").insert({ ...f, eaten_on: $("day").value });
   if (error) return say("Not saved: " + error.message);
-  form.reset();
+  form.reset(); base = null; $("results").replaceChildren();
   load();
 };
 $("day").onchange = load;
