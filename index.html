@@ -45,6 +45,20 @@ label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
 #msg:empty,.smsg:empty{display:none}
 .err{color:var(--err)}
 
+.auth{padding:36px 0 40px;gap:18px;position:relative}
+.auth::before,.auth::after{content:"";position:fixed;z-index:-1;border-radius:50%;pointer-events:none}
+.auth::before{width:320px;height:320px;background:#CFEAE6;top:-110px;right:-90px}
+.auth::after{width:240px;height:240px;background:#F2C14E33;bottom:-70px;left:-80px}
+.hero{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px}
+.hero img{border-radius:20px;box-shadow:0 8px 22px #177F7A33}
+.hero h1{font-size:40px;letter-spacing:-1px;margin-top:6px}
+.hero p{margin:0;color:var(--mute);max-width:280px}
+.feats{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.feats li{background:#ffffffcc;border-radius:18px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.feats b{color:var(--green)}
+.feats span{font-size:13px;color:var(--mute)}
+#findMsg{margin:0;font-weight:600;font-size:14px}
+#findMsg:empty{display:none}
 .screen{padding:12px 0 120px;display:flex;flex-direction:column;gap:14px}
 .head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .head h1{font-size:28px;text-align:center}
@@ -75,6 +89,7 @@ label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
 .copy{width:40px;height:40px;border-radius:20px;background:#fff;color:var(--green);display:flex;align-items:center;justify-content:center;flex:none}
 .acts{display:flex;gap:8px}
 
+.card .seg{background:var(--tint)}
 .seg{display:flex;background:#fff;border-radius:22px;padding:3px}
 .seg button{flex:1;height:40px;border-radius:20px;font-size:14px}
 .seg button[aria-pressed=true]{background:var(--green);color:#fff}
@@ -117,14 +132,27 @@ details summary{cursor:pointer;font-weight:600;padding:10px 0}
 <div class="wrap">
 <div id="msgbar"><p id="msg" role="status"></p></div>
 
-<section id="authView" class="screen" style="padding-top:40px">
-  <div style="display:flex;align-items:center;gap:12px"><img src="icon.svg" width="48" height="48" alt=""><h1 style="font-size:34px">Brimly</h1></div>
-  <form id="auth" class="stack">
+<section id="authView" class="screen auth">
+  <div class="hero">
+    <img src="icon.svg" width="76" height="76" alt="">
+    <h1>Brimly</h1>
+    <p>Food, hydration and lifting, all in one calm place.</p>
+  </div>
+  <form id="auth" class="card" aria-label="Sign in">
+    <div class="seg" role="group" aria-label="Sign in or create account"><button type="button" id="mIn" aria-pressed="true">Sign in</button><button type="button" id="mUp" aria-pressed="false">Create account</button></div>
     <label>Email<input id="email" type="email" autocomplete="username" required></label>
     <label>Password<input id="pass" type="password" autocomplete="current-password" minlength="8" required></label>
-    <button class="btn" value="in">Sign in</button>
-    <button class="btn alt" value="up">Create account</button>
+    <button class="btn" id="authGo" style="height:52px">Sign in</button>
+    <p id="authMsg" role="status" style="margin:0;font-weight:600;text-align:center"></p>
+    <p class="mute" id="authHint" style="margin:0;text-align:center">Welcome back.</p>
   </form>
+  <ul class="feats" aria-label="What Brimly tracks">
+    <li><b>Macros</b><span>Calories, protein, carbs and fat</span></li>
+    <li><b>Scan</b><span>Barcodes and a big food database</span></li>
+    <li><b>Progress</b><span>Weight trend and streaks</span></li>
+    <li><b>Soon</b><span>Hydration, vitamins and lifting</span></li>
+  </ul>
+  <p class="mute" style="text-align:center;margin:0">Your data is private to your account.</p>
 </section>
 
 <div id="appView" hidden>
@@ -147,6 +175,7 @@ details summary{cursor:pointer;font-weight:600;padding:10px 0}
     <input id="q" type="search" placeholder="Search foods to add" aria-label="Search foods">
     <button type="button" id="scan" class="btn" style="width:48px;padding:0;flex:none" aria-label="Scan a barcode" title="Scan a barcode"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true" style="display:block;margin:auto"><path d="M2 5h2v14H2zM6 5h1v14H6zM9 5h2v14H9zM13 5h1v14h-1zM16 5h2v14h-2zM20 5h2v14h-2z"/></svg></button>
   </form>
+  <p id="findMsg" role="status"></p>
   <div class="row" style="justify-content:space-between"><span class="mute" id="addingTo"></span><button type="button" id="manualAdd" style="color:var(--green);font-size:14px;padding:4px 0">Add food manually</button></div>
   <div id="scanner" hidden>
     <div id="reader"></div>
@@ -321,8 +350,8 @@ const ERR = /couldn|failed|not saved|isn’t|enter |invalid|doesn’t|needs|time
 function say(t = "") {
   const open = [...document.querySelectorAll(".sheet:not([hidden])")].pop();
   document.querySelectorAll(".smsg").forEach(e => e.textContent = "");
-  $("msg").textContent = ""; $("scanMsg").textContent = "";
-  const target = open ? open.querySelector(".smsg") : (!$("scanner").hidden ? $("scanMsg") : $("msg"));
+  $("msg").textContent = ""; $("scanMsg").textContent = ""; $("findMsg").textContent = ""; $("authMsg").textContent = "";
+  const target = open ? open.querySelector(".smsg") : !$("authView").hidden ? $("authMsg") : (!$("scanner").hidden ? $("scanMsg") : S.tab === "today" && !$("appView").hidden ? $("findMsg") : $("msg"));
   target.textContent = t;
   target.classList.toggle("err", ERR.test(t));
 }
@@ -846,11 +875,22 @@ $("bFile").onchange = async () => {
 };
 
 /* ---------- sign-in ---------- */
+let authMode = "in";
+function setMode(m) {
+  authMode = m;
+  $("mIn").setAttribute("aria-pressed", m === "in"); $("mUp").setAttribute("aria-pressed", m === "up");
+  $("authGo").textContent = m === "in" ? "Sign in" : "Create account";
+  $("authHint").textContent = m === "in" ? "Welcome back." : "Use a password with at least 8 characters.";
+  $("pass").autocomplete = m === "in" ? "current-password" : "new-password"; say();
+}
+$("mIn").onclick = () => setMode("in"); $("mUp").onclick = () => setMode("up");
 $("auth").onsubmit = async ev => {
   ev.preventDefault();
-  const cred = { email: $("email").value, password: $("pass").value }, up = ev.submitter?.value === "up";
+  const cred = { email: $("email").value, password: $("pass").value }, up = authMode === "up";
   if (up) cred.options = { emailRedirectTo: location.href.split("#")[0] };
+  $("authGo").disabled = true;
   const { data, error } = up ? await db.auth.signUp(cred) : await db.auth.signInWithPassword(cred);
+  $("authGo").disabled = false;
   say(error ? error.message : data.session ? "" : "Check your email to confirm, then sign in.");
 };
 db.auth.onAuthStateChange((_, session) => {
