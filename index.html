@@ -49,7 +49,7 @@ summary{cursor:pointer;font-weight:600;padding:12px 0;border-top:1px solid var(-
 
   <h2>Find a food</h2>
   <form id="find" class="pair">
-    <input id="q" type="search" placeholder="Try: greek yogurt, chicken breast, cheerios" aria-label="Search foods">
+    <input id="q" type="search" placeholder="Type 5+ letters, e.g. chobani greek yogurt" aria-label="Search foods">
     <button class="main">Search</button>
   </form>
   <ul id="results"></ul>
@@ -122,8 +122,10 @@ function scale() {
 const cache = new Map();
 let seq = 0, timer;
 
-function render(foods) {
-  $("results").replaceChildren(...foods.map(f => {
+const SHOW = 8;
+function render(foods, limit = SHOW) {
+  const more = foods.length - limit;
+  const items = foods.slice(0, limit).map(f => {
     const li = document.createElement("li"), b = document.createElement("button"), s = document.createElement("small");
     s.textContent = `${f.brand ? f.brand + ", " : ""}per 100 g: ${f.per100.calories} cal, P ${f.per100.protein}, C ${f.per100.carbs}, F ${f.per100.fat}`
       + (f.serving ? `, serving ${f.serving.size} ${f.serving.unit}` : "");
@@ -140,7 +142,15 @@ function render(foods) {
     };
     li.append(b);
     return li;
-  }));
+  });
+  if (more > 0) {
+    const li = document.createElement("li"), b = document.createElement("button");
+    b.textContent = `Show ${more} more`;
+    b.onclick = () => render(foods, foods.length);
+    li.append(b);
+    items.push(li);
+  }
+  $("results").replaceChildren(...items);
 }
 
 async function runSearch(q) {
@@ -175,12 +185,12 @@ $("find").onsubmit = ev => {
   ev.preventDefault();
   clearTimeout(timer);
   const q = $("q").value.trim();
-  if (q.length >= 2) runSearch(q);
+  if (q.length >= 5) runSearch(q); else say("Type at least 5 letters to search.");
 };
 $("q").oninput = () => {
   clearTimeout(timer);
   const q = $("q").value.trim();
-  if (q.length < 3) { seq++; $("results").replaceChildren(); say(); return; }
+  if (q.length < 5) { seq++; $("results").replaceChildren(); say(); return; }
   timer = setTimeout(() => runSearch(q), 450);
 };
 $("grams").oninput = scale;
