@@ -29,6 +29,7 @@ li{display:flex;gap:8px;align-items:center;justify-content:space-between;padding
 ul{list-style:none;padding:0;margin:8px 0}li button{width:auto}small{display:block;color:var(--soft)}
 #results li{padding:0}#results li button{width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;padding:10px 0}
 summary{cursor:pointer;font-weight:600;padding:12px 0;border-top:1px solid var(--line);margin-top:12px}
+#scanMsg{margin:0;min-height:2.8em;font-weight:600}
 #msg{color:var(--p);min-height:1.4em;margin:0}
 [hidden]{display:none!important}
 </style>
@@ -55,6 +56,7 @@ summary{cursor:pointer;font-weight:600;padding:12px 0;border-top:1px solid var(-
   </form>
   <div id="scanner" hidden>
     <div id="reader"></div>
+    <p id="scanMsg" role="status"></p>
     <button type="button" id="photoBtn">Take a photo of the barcode</button>
     <input id="photo" type="file" accept="image/*" capture="environment" hidden>
     <div id="readerFile" hidden></div>
@@ -91,7 +93,7 @@ summary{cursor:pointer;font-weight:600;padding:12px 0;border-top:1px solid var(-
 <script src="config.js"></script>
 <script>
 const $ = id => document.getElementById(id);
-const say = t => $("msg").textContent = t || "";
+const say = t => { const inPanel = !$("scanner").hidden; $("msg").textContent = inPanel ? "" : (t || ""); $("scanMsg").textContent = inPanel ? (t || "") : ""; };
 if (SUPABASE_URL.startsWith("PASTE")) say("Add your Supabase values to config.js.");
 const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const today = () => new Date().toLocaleDateString("en-CA");
@@ -243,6 +245,7 @@ async function lookupBarcode(raw) {
             fat: r1(Number(n.fat_100g) || 0),
           },
         };
+        $("scanner").hidden = true;
         say(`Found: ${food.name}. Check the amount below.`);
         return selectFood(food);
       }
@@ -253,6 +256,7 @@ async function lookupBarcode(raw) {
   for (const c of tries) {
     const { data } = await db.functions.invoke("food-search", { body: { query: c } });
     if (Array.isArray(data?.foods) && data.foods.length) {
+      $("scanner").hidden = true;
       say("Matched in USDA. Pick the right item.");
       return render(data.foods);
     }
@@ -271,17 +275,17 @@ async function killScanner(sc) {
   tracks.forEach(t => t.stop()); // makes sure the camera light goes off
   $("reader").replaceChildren();
 }
-async function stopScan() {
+async function stopScan(hide = true) {
   scanId++; // cancels a start that is still in progress
   const sc = scanner;
   scanner = null;
   await killScanner(sc);
-  $("scanner").hidden = true;
+  if (hide) { $("scanner").hidden = true; $("scanMsg").textContent = ""; }
 }
 $("scan").onclick = async () => {
   if (!$("scanner").hidden) return stopScan(); // pressing the icon again closes it
-  say();
   $("scanner").hidden = false;
+  say();
   if (typeof Html5Qrcode === "undefined") return say("The scanner didn’t load. Type the barcode below or take a photo instead.");
   const mine = ++scanId;
   const sc = new Html5Qrcode("reader", { formatsToSupport: FORMATS(), verbose: false,
@@ -295,25 +299,25 @@ $("scan").onclick = async () => {
       async text => {
         const code = String(text).replace(/\D/g, "");
         if (!validBarcode(code)) return; // a bad read: keep scanning
-        await stopScan();
+        await stopScan(false);
         lookupBarcode(code);
       }, () => {});
     if (mine !== scanId) return killScanner(sc); // cancelled while the camera was starting
-    say("Hold the barcode flat inside the frame, close enough to fill it.");
+    say("Move closer until the barcode fills the frame, and hold steady.");
   } catch (e) {
     if (scanner === sc) scanner = null;
     await killScanner(sc);
     say("Couldn’t start the camera (" + (e?.message || e) + "). Take a photo or type the number below.");
   }
 };
-$("scanStop").onclick = stopScan;
+$("scanStop").onclick = () => stopScan();
 document.addEventListener("visibilitychange", () => { if (document.hidden) stopScan(); });
 addEventListener("pagehide", stopScan);
 
 $("codeForm").onsubmit = async ev => {
   ev.preventDefault();
   const c = $("code").value;
-  await stopScan();
+  await stopScan(false);
   $("code").value = "";
   lookupBarcode(c);
 };
@@ -335,7 +339,7 @@ $("photo").onchange = async () => {
   const file = $("photo").files[0];
   $("photo").value = "";
   if (!file) return;
-  await stopScan();
+  await stopScan(false);
   say("Reading the photo…");
   if (typeof Html5Qrcode === "undefined") return say("The scanner didn’t load. Type the barcode number instead.");
   const reader = new Html5Qrcode("readerFile", { formatsToSupport: FORMATS(), verbose: false });
