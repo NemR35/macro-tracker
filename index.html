@@ -28,6 +28,7 @@ label{font-size:13px;color:var(--soft)}
 li{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line)}
 ul{list-style:none;padding:0;margin:8px 0}li button{width:auto}small{display:block;color:var(--soft)}
 #results li{padding:0}#results li button{width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;padding:10px 0}
+summary{cursor:pointer;font-weight:600;padding:12px 0;border-top:1px solid var(--line);margin-top:12px}
 #msg{color:var(--p);min-height:1.4em;margin:0}
 [hidden]{display:none!important}
 </style>
@@ -53,7 +54,8 @@ ul{list-style:none;padding:0;margin:8px 0}li button{width:auto}small{display:blo
   </form>
   <ul id="results"></ul>
 
-  <h2>Add to this day</h2>
+  <details id="addbox">
+  <summary>Add food manually</summary>
   <form id="add">
     <label>Food<input name="name" required></label>
     <label>Amount in grams (fills in the macros for a searched food)<input id="grams" name="grams" type="number" min="1" step="any" inputmode="decimal"></label>
@@ -65,6 +67,7 @@ ul{list-style:none;padding:0;margin:8px 0}li button{width:auto}small{display:blo
     </div>
     <button class="main">Add food</button>
   </form>
+  </details>
 
   <h2>Today's log</h2>
   <ul id="list"></ul>
@@ -88,7 +91,6 @@ async function load() {
   const { data, error } = await db.from("entries").select("*")
     .eq("eaten_on", $("day").value).order("created_at");
   if (error) return say("Couldn’t load: " + error.message);
-  say();
   $("totals").replaceChildren(...keys.map(k => {
     const d = document.createElement("div"), b = document.createElement("b");
     b.textContent = Math.round(data.reduce((s, e) => s + Number(e[k]), 0));
@@ -133,6 +135,7 @@ function render(foods) {
       const grams = f.serving && /^g/i.test(f.serving.unit) ? f.serving.size : 100;
       $("grams").value = grams;
       scale();
+      $("addbox").open = true;
       $("add").scrollIntoView({ behavior: "smooth", block: "center" });
     };
     li.append(b);
@@ -145,7 +148,13 @@ async function runSearch(q) {
   const key = q.toLowerCase();
   if (cache.has(key)) { say(); return render(cache.get(key)); }
   say("Searching…");
-  const { data, error } = await db.functions.invoke("food-search", { body: { query: q } });
+  let data, error;
+  try {
+    ({ data, error } = await Promise.race([
+      db.functions.invoke("food-search", { body: { query: q } }),
+      new Promise((_, no) => setTimeout(() => no(new Error("Timed out after 25 seconds")), 25000)),
+    ]));
+  } catch (e) { if (mine === seq) say("Search failed: " + e.message); return; }
   if (mine !== seq) return; // a newer search replaced this one
   if (error) {
     let m = error.message;
@@ -153,6 +162,10 @@ async function runSearch(q) {
     return say("Search failed: " + m);
   }
   if (data?.error) return say("Search failed: " + data.error);
+  if (!Array.isArray(data?.foods)) {
+    console.log("food-search replied:", data);
+    return say("Search failed: the function sent an unexpected reply. Its code probably isn’t food-search.ts.");
+  }
   cache.set(key, data.foods);
   say(data.foods.length ? "" : `No matches for “${q}”. Try fewer words, or add it by hand below.`);
   render(data.foods);
@@ -188,7 +201,7 @@ $("add").onsubmit = async ev => {
   keys.forEach(k => f[k] = Number(f[k]) || 0);
   const { error } = await db.from("entries").insert({ ...f, eaten_on: $("day").value });
   if (error) return say("Not saved: " + error.message);
-  form.reset(); base = null; $("results").replaceChildren();
+  form.reset(); base = null; $("results").replaceChildren(); $("addbox").open = false; $("q").value = "";
   load();
 };
 $("day").onchange = load;
