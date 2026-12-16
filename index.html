@@ -117,20 +117,11 @@ function scale() {
   keys.forEach(k => f[k].value = k === "calories" ? Math.round(base[k] * g / 100) : r1(base[k] * g / 100));
 }
 
-$("find").onsubmit = async ev => {
-  ev.preventDefault();
-  const q = $("q").value.trim();
-  if (q.length < 2) return;
-  say("Searching…");
-  const { data, error } = await db.functions.invoke("food-search", { body: { query: q } });
-  if (error) {
-    let m = error.message;
-    try { m = (await error.context.json()).error || (error.context.status + " " + m); } catch {}
-    return say("Search failed: " + m);
-  }
-  if (data?.error) return say("Search failed: " + data.error);
-  say(data.foods.length ? "" : "No matches. Try a simpler word, or add it by hand below.");
-  $("results").replaceChildren(...data.foods.map(f => {
+const cache = new Map();
+let seq = 0, timer;
+
+function render(foods) {
+  $("results").replaceChildren(...foods.map(f => {
     const li = document.createElement("li"), b = document.createElement("button"), s = document.createElement("small");
     s.textContent = `${f.brand ? f.brand + ", " : ""}per 100 g: ${f.per100.calories} cal, P ${f.per100.protein}, C ${f.per100.carbs}, F ${f.per100.fat}`
       + (f.serving ? `, serving ${f.serving.size} ${f.serving.unit}` : "");
@@ -147,6 +138,37 @@ $("find").onsubmit = async ev => {
     li.append(b);
     return li;
   }));
+}
+
+async function runSearch(q) {
+  const mine = ++seq;
+  const key = q.toLowerCase();
+  if (cache.has(key)) { say(); return render(cache.get(key)); }
+  say("Searching…");
+  const { data, error } = await db.functions.invoke("food-search", { body: { query: q } });
+  if (mine !== seq) return; // a newer search replaced this one
+  if (error) {
+    let m = error.message;
+    try { m = (await error.context.json()).error || (error.context.status + " " + m); } catch {}
+    return say("Search failed: " + m);
+  }
+  if (data?.error) return say("Search failed: " + data.error);
+  cache.set(key, data.foods);
+  say(data.foods.length ? "" : `No matches for “${q}”. Try fewer words, or add it by hand below.`);
+  render(data.foods);
+}
+
+$("find").onsubmit = ev => {
+  ev.preventDefault();
+  clearTimeout(timer);
+  const q = $("q").value.trim();
+  if (q.length >= 2) runSearch(q);
+};
+$("q").oninput = () => {
+  clearTimeout(timer);
+  const q = $("q").value.trim();
+  if (q.length < 3) { seq++; $("results").replaceChildren(); say(); return; }
+  timer = setTimeout(() => runSearch(q), 450);
 };
 $("grams").oninput = scale;
 
