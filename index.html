@@ -51,10 +51,13 @@ summary{cursor:pointer;font-weight:600;padding:12px 0;border-top:1px solid var(-
   <form id="find" class="pair">
     <input id="q" type="search" placeholder="Type 5+ letters, e.g. chobani greek yogurt" aria-label="Search foods">
     <button class="main">Search</button>
-    <button type="button" id="scan">Scan</button>
+    <button type="button" id="scan" aria-label="Scan a barcode" title="Scan a barcode"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true" style="display:block;margin:auto"><path d="M2 5h2v14H2zM6 5h1v14H6zM9 5h2v14H9zM13 5h1v14h-1zM16 5h2v14h-2zM20 5h2v14h-2z"/></svg></button>
   </form>
   <div id="scanner" hidden>
     <div id="reader"></div>
+    <button type="button" id="photoBtn">Take a photo of the barcode</button>
+    <input id="photo" type="file" accept="image/*" capture="environment" hidden>
+    <div id="readerFile" hidden></div>
     <form id="codeForm" class="pair">
       <input id="code" inputmode="numeric" placeholder="Or type the barcode number" aria-label="Barcode number">
       <button>Look up</button>
@@ -205,15 +208,28 @@ function selectFood(f) {
   $("add").scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
+// A real barcode is 8, 12, 13 or 14 digits; the last digit is a check digit.
+function validBarcode(code) {
+  if (![8, 12, 13, 14].includes(code.length)) return false;
+  if (code.length === 8) return true; // UPC-E uses a different check
+  const d = [...code].map(Number), check = d.pop();
+  const sum = d.reverse().reduce((s, n, i) => s + n * (i % 2 === 0 ? 3 : 1), 0);
+  return (10 - (sum % 10)) % 10 === check;
+}
+
 async function lookupBarcode(raw) {
   const code = String(raw).replace(/\D/g, "");
-  if (code.length < 8 || code.length > 14) return say("A barcode has 8 to 14 digits.");
+  if (![8, 12, 13, 14].includes(code.length))
+    return say(`That’s ${code.length} digits. Barcodes have 8, 12, 13 or 14, so a digit may be missing.`);
+  if (!validBarcode(code))
+    return say("The last digit doesn’t match the rest, so a digit is probably mistyped. Check the number and try again.");
   say(`Looking up ${code}…`);
   try {
     const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,brands,serving_quantity,nutriments`);
     if (r.ok) {
       const j = await r.json(), p = j.product, n = p?.nutriments || {};
-      const kcal = Number(n["energy-kcal_100g"]);
+      let kcal = Number(n["energy-kcal_100g"] ?? n["energy-kcal"]);
+      if (!Number.isFinite(kcal) && Number.isFinite(Number(n.energy_100g))) kcal = Number(n.energy_100g) / 4.184;
       if (j.status === 1 && p.product_name && Number.isFinite(kcal)) {
         const sq = Number(p.serving_quantity);
         const food = {
@@ -244,33 +260,94 @@ async function lookupBarcode(raw) {
   say(`Barcode ${code} isn’t in either database. Use Add food manually.`);
 }
 
-let scanner = null;
+// ---- Camera handling: one scanner at a time, and every stop releases the camera ----
+const FORMATS = () => { const F = Html5QrcodeSupportedFormats; return [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E]; };
+let scanner = null, scanId = 0;
+
+async function killScanner(sc) {
+  const tracks = [...document.querySelectorAll("#reader video")].flatMap(v => v.srcObject?.getTracks?.() || []);
+  try { if (sc) await sc.stop(); } catch {}
+  try { sc?.clear(); } catch {}
+  tracks.forEach(t => t.stop()); // makes sure the camera light goes off
+  $("reader").replaceChildren();
+}
 async function stopScan() {
-  try { if (scanner) { await scanner.stop(); scanner.clear(); } } catch {}
+  scanId++; // cancels a start that is still in progress
+  const sc = scanner;
   scanner = null;
+  await killScanner(sc);
   $("scanner").hidden = true;
 }
 $("scan").onclick = async () => {
+  if (!$("scanner").hidden) return stopScan(); // pressing the icon again closes it
   say();
   $("scanner").hidden = false;
-  if (typeof Html5Qrcode === "undefined") return say("The scanner didn’t load. Type the barcode below instead.");
+  if (typeof Html5Qrcode === "undefined") return say("The scanner didn’t load. Type the barcode below or take a photo instead.");
+  const mine = ++scanId;
+  const sc = new Html5Qrcode("reader", { formatsToSupport: FORMATS(), verbose: false,
+    useBarCodeDetectorIfSupported: true, experimentalFeatures: { useBarCodeDetectorIfSupported: true } });
+  scanner = sc;
   try {
-    const F = Html5QrcodeSupportedFormats;
-    scanner = new Html5Qrcode("reader", { formatsToSupport: [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E], verbose: false });
-    await scanner.start({ facingMode: "environment" }, { fps: 10, qrbox: { width: 260, height: 140 } },
-      async text => { await stopScan(); lookupBarcode(text); }, () => {});
+    await sc.start({ facingMode: "environment" },
+      { fps: 12,
+        qrbox: (w, h) => ({ width: Math.floor(w * 0.9), height: Math.floor(Math.min(h * 0.6, 220)) }),
+        videoConstraints: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } } },
+      async text => {
+        const code = String(text).replace(/\D/g, "");
+        if (!validBarcode(code)) return; // a bad read: keep scanning
+        await stopScan();
+        lookupBarcode(code);
+      }, () => {});
+    if (mine !== scanId) return killScanner(sc); // cancelled while the camera was starting
+    say("Hold the barcode flat inside the frame, close enough to fill it.");
   } catch (e) {
-    scanner = null;
-    say("Couldn’t open the camera. Allow camera access for this site, or type the barcode below.");
+    if (scanner === sc) scanner = null;
+    await killScanner(sc);
+    say("Couldn’t start the camera (" + (e?.message || e) + "). Take a photo or type the number below.");
   }
 };
 $("scanStop").onclick = stopScan;
+document.addEventListener("visibilitychange", () => { if (document.hidden) stopScan(); });
+addEventListener("pagehide", stopScan);
+
 $("codeForm").onsubmit = async ev => {
   ev.preventDefault();
   const c = $("code").value;
   await stopScan();
   $("code").value = "";
   lookupBarcode(c);
+};
+
+// Photo fallback: the phone's own camera focuses better than a live video feed.
+async function shrink(file) {
+  try {
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.92));
+    return new File([blob], "barcode.jpg", { type: "image/jpeg" });
+  } catch { return file; }
+}
+$("photoBtn").onclick = () => $("photo").click();
+$("photo").onchange = async () => {
+  const file = $("photo").files[0];
+  $("photo").value = "";
+  if (!file) return;
+  await stopScan();
+  say("Reading the photo…");
+  if (typeof Html5Qrcode === "undefined") return say("The scanner didn’t load. Type the barcode number instead.");
+  const reader = new Html5Qrcode("readerFile", { formatsToSupport: FORMATS(), verbose: false });
+  try {
+    const text = await reader.scanFile(await shrink(file), false);
+    const code = String(text).replace(/\D/g, "");
+    if (!validBarcode(code)) say("The photo gave an unreadable barcode. Try again, or type the number.");
+    else lookupBarcode(code);
+  } catch {
+    say("Couldn’t read a barcode in that photo. Fill the frame with the barcode, hold steady, avoid glare, or type the number.");
+  }
+  try { reader.clear(); } catch {}
 };
 
 $("grams").oninput = scale;
