@@ -20,7 +20,7 @@ button{font-weight:600;cursor:pointer}
 .main{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 form{display:grid;gap:8px;margin:12px 0}
 .row{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-.pair{display:grid;grid-template-columns:1fr auto;gap:8px}.pair button{width:auto}
+.pair{display:grid;grid-template-columns:1fr auto;gap:8px}#find{grid-template-columns:1fr auto auto}#scanner{border:1px solid var(--line);border-radius:8px;padding:12px;margin:12px 0;background:var(--card);display:grid;gap:8px}#reader{width:100%;min-height:40px}.pair button{width:auto}
 label{font-size:13px;color:var(--soft)}
 #totals div{border-top:6px solid var(--ink);padding-top:4px}
 #totals b{display:block;font:700 34px "Barlow Condensed",sans-serif}
@@ -51,7 +51,16 @@ summary{cursor:pointer;font-weight:600;padding:12px 0;border-top:1px solid var(-
   <form id="find" class="pair">
     <input id="q" type="search" placeholder="Type 5+ letters, e.g. chobani greek yogurt" aria-label="Search foods">
     <button class="main">Search</button>
+    <button type="button" id="scan">Scan</button>
   </form>
+  <div id="scanner" hidden>
+    <div id="reader"></div>
+    <form id="codeForm" class="pair">
+      <input id="code" inputmode="numeric" placeholder="Or type the barcode number" aria-label="Barcode number">
+      <button>Look up</button>
+    </form>
+    <button type="button" id="scanStop">Cancel</button>
+  </div>
   <ul id="results"></ul>
 
   <details id="addbox">
@@ -75,6 +84,7 @@ summary{cursor:pointer;font-weight:600;padding:12px 0;border-top:1px solid var(-
 </section>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script src="config.js"></script>
 <script>
 const $ = id => document.getElementById(id);
@@ -130,16 +140,7 @@ function render(foods, limit = SHOW) {
     s.textContent = `${f.brand ? f.brand + ", " : ""}per 100 g: ${f.per100.calories} cal, P ${f.per100.protein}, C ${f.per100.carbs}, F ${f.per100.fat}`
       + (f.serving ? `, serving ${f.serving.size} ${f.serving.unit}` : "");
     b.append(f.name, s);
-    b.onclick = () => {
-      base = f.per100;
-      const f2 = $("add").elements;
-      f2.name.value = f.brand ? `${f.name} (${f.brand})` : f.name;
-      const grams = f.serving && /^g/i.test(f.serving.unit) ? f.serving.size : 100;
-      $("grams").value = grams;
-      scale();
-      $("addbox").open = true;
-      $("add").scrollIntoView({ behavior: "smooth", block: "center" });
-    };
+    b.onclick = () => selectFood(f);
     li.append(b);
     return li;
   });
@@ -193,6 +194,85 @@ $("q").oninput = () => {
   if (q.length < 5) { seq++; $("results").replaceChildren(); say(); return; }
   timer = setTimeout(() => runSearch(q), 450);
 };
+function selectFood(f) {
+  base = f.per100;
+  const f2 = $("add").elements;
+  f2.name.value = f.brand ? `${f.name} (${f.brand})` : f.name;
+  const grams = f.serving && /^g/i.test(f.serving.unit) ? f.serving.size : 100;
+  $("grams").value = grams;
+  scale();
+  $("addbox").open = true;
+  $("add").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+async function lookupBarcode(raw) {
+  const code = String(raw).replace(/\D/g, "");
+  if (code.length < 8 || code.length > 14) return say("A barcode has 8 to 14 digits.");
+  say(`Looking up ${code}…`);
+  try {
+    const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,brands,serving_quantity,nutriments`);
+    if (r.ok) {
+      const j = await r.json(), p = j.product, n = p?.nutriments || {};
+      const kcal = Number(n["energy-kcal_100g"]);
+      if (j.status === 1 && p.product_name && Number.isFinite(kcal)) {
+        const sq = Number(p.serving_quantity);
+        const food = {
+          name: p.product_name,
+          brand: (p.brands || "").split(",")[0].trim(),
+          serving: sq > 0 ? { size: sq, unit: "g" } : null,
+          per100: {
+            calories: r1(kcal),
+            protein: r1(Number(n.proteins_100g) || 0),
+            carbs: r1(Number(n.carbohydrates_100g) || 0),
+            fat: r1(Number(n.fat_100g) || 0),
+          },
+        };
+        say(`Found: ${food.name}. Check the amount below.`);
+        return selectFood(food);
+      }
+    }
+  } catch (e) { console.log("Open Food Facts lookup failed", e); }
+  // Fallback: USDA branded foods carry UPC codes. A 13-digit code starting with 0 is a 12-digit UPC.
+  const tries = code.length === 13 && code[0] === "0" ? [code.slice(1), code] : [code];
+  for (const c of tries) {
+    const { data } = await db.functions.invoke("food-search", { body: { query: c } });
+    if (Array.isArray(data?.foods) && data.foods.length) {
+      say("Matched in USDA. Pick the right item.");
+      return render(data.foods);
+    }
+  }
+  say(`Barcode ${code} isn’t in either database. Use Add food manually.`);
+}
+
+let scanner = null;
+async function stopScan() {
+  try { if (scanner) { await scanner.stop(); scanner.clear(); } } catch {}
+  scanner = null;
+  $("scanner").hidden = true;
+}
+$("scan").onclick = async () => {
+  say();
+  $("scanner").hidden = false;
+  if (typeof Html5Qrcode === "undefined") return say("The scanner didn’t load. Type the barcode below instead.");
+  try {
+    const F = Html5QrcodeSupportedFormats;
+    scanner = new Html5Qrcode("reader", { formatsToSupport: [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E], verbose: false });
+    await scanner.start({ facingMode: "environment" }, { fps: 10, qrbox: { width: 260, height: 140 } },
+      async text => { await stopScan(); lookupBarcode(text); }, () => {});
+  } catch (e) {
+    scanner = null;
+    say("Couldn’t open the camera. Allow camera access for this site, or type the barcode below.");
+  }
+};
+$("scanStop").onclick = stopScan;
+$("codeForm").onsubmit = async ev => {
+  ev.preventDefault();
+  const c = $("code").value;
+  await stopScan();
+  $("code").value = "";
+  lookupBarcode(c);
+};
+
 $("grams").oninput = scale;
 
 $("auth").onsubmit = async ev => {
