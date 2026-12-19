@@ -85,6 +85,16 @@ label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
 .chip.fav::before{content:"★ ";color:var(--lemon)}
 .ver{text-align:center;font-size:12px;color:var(--mute);margin:4px 0 0;opacity:.8}
 #updBar{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;background:var(--ink);color:#fff;border-radius:16px;padding:14px 16px;font:600 15px Outfit,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.wcard{background:#fff;border-radius:22px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.wtitle{font:600 19px Outfit,sans-serif}
+.wbar{height:10px;border-radius:5px;background:var(--tint);overflow:hidden}
+.wbar i{display:block;height:100%;background:#4BA3C7;border-radius:5px;transition:width .2s}
+.wbtns{display:grid;grid-template-columns:.7fr 1fr 1fr 1fr;gap:8px}
+.wbtns .btn{height:42px;padding:0;font-size:15px}
+.chip.smeal::before{content:"🍽 "}
+.msave{display:flex;justify-content:flex-end;padding:4px 0 12px}
+.msave button{color:var(--green);font-weight:600;font-size:14px}
+#dayNote{border:1.5px solid var(--line);border-radius:14px;padding:10px 12px;font:inherit;background:var(--bg)}
 .ncard{background:#fff;border-radius:22px;padding:0 16px}
 .ncard summary{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px 0;list-style:none}
 .ncard summary::-webkit-details-marker{display:none}
@@ -236,6 +246,7 @@ details summary{cursor:pointer;font-weight:600;padding:10px 0}
   </div>
   <form id="find" class="row">
     <input id="q" type="search" placeholder="Search foods to add" aria-label="Search foods">
+    <button type="button" id="mic" class="btn alt" style="width:48px;padding:0;flex:none" aria-label="Say a food" title="Say a food" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="display:block;margin:auto"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
     <button type="button" id="scan" class="btn" style="width:48px;padding:0;flex:none" aria-label="Scan a barcode" title="Scan a barcode"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true" style="display:block;margin:auto"><path d="M2 5h2v14H2zM6 5h1v14H6zM9 5h2v14H9zM13 5h1v14h-1zM16 5h2v14h-2zM20 5h2v14h-2z"/></svg></button>
   </form>
   <p id="findMsg" role="status"></p>
@@ -255,14 +266,21 @@ details summary{cursor:pointer;font-weight:600;padding:10px 0}
   <div class="row" style="justify-content:space-between"><b style="font-size:14px">Meals today</b><span class="mute">Tap to show or hide</span></div>
   <div id="mealChips" class="mchips" role="group" aria-label="Show or hide meals"></div>
   <div id="meals" class="stack" style="gap:14px"></div>
+  <section class="wcard" aria-label="Water">
+    <div class="row" style="justify-content:space-between;align-items:baseline"><b class="wtitle">Water</b><span class="msum" id="wSum"></span></div>
+    <div class="wbar" aria-hidden="true"><i id="wFill"></i></div>
+    <div class="wbtns"><button type="button" class="btn soft" data-water="-8" aria-label="Remove 8 ounces">−8</button><button type="button" class="btn soft" data-water="8">+8 oz</button><button type="button" class="btn soft" data-water="16">+16 oz</button><button type="button" class="btn soft" data-water="24">+24 oz</button></div>
+  </section>
   <details id="nutCard" class="ncard"><summary><span class="ntop"><b>Vitamins and minerals</b><span class="msum" id="nutSum"></span></span><span class="nchev" aria-hidden="true"></span></summary><div id="nutBody" class="stack" style="gap:14px;padding-bottom:12px"></div></details>
+  <details id="noteCard" class="ncard"><summary><span class="ntop"><b>Note for the day</b><span class="msum" id="noteSum">How you felt, training, anything unusual</span></span><span class="nchev" aria-hidden="true"></span></summary>
+    <textarea id="dayNote" rows="4" placeholder="For example: slept badly, leg day, ate out" aria-label="Note for the day" style="width:100%;margin-bottom:14px"></textarea></details>
   <p class="ver" data-ver></p>
 </section>
 
 <!-- MY FOODS -->
 <section id="s-foods" class="screen" data-screen hidden>
   <div><h1>My foods</h1><div class="mute">Foods and recipes you made</div></div>
-  <div class="seg" role="group" aria-label="Show"><button id="fFoods" aria-pressed="true">Foods</button><button id="fRecipes" aria-pressed="false">Recipes</button></div>
+  <div class="seg" role="group" aria-label="Show"><button id="fFoods" aria-pressed="true">Foods</button><button id="fRecipes" aria-pressed="false">Recipes</button><button id="fMeals" aria-pressed="false">Meals</button></div>
   <div id="foodList" class="stack"></div>
   <button class="btn" id="newItem"></button>
   <p class="mute" id="foodHint" style="text-align:center;margin:0"></p>
@@ -335,6 +353,7 @@ details summary{cursor:pointer;font-weight:600;padding:10px 0}
       <option value="dv">Nutrition label Daily Values</option>
       <option value="m">Men 19 to 50 (recommended amounts)</option>
       <option value="f">Women 19 to 50 (recommended amounts)</option></select></label>
+    <label>Water goal (fl oz per day)<input id="tWater" type="number" min="1" step="any" inputmode="decimal"></label>
     <p class="mute" style="margin:0">Daily Values are what the % on food labels uses. The men's and women's options use the National Academies' recommended daily amounts, which fit you more closely (for example, iron is 8 mg for men and 18 mg for women). Sodium, saturated fat, added sugars and cholesterol are limits to stay under.</p>
   </section>
   <details class="card">
@@ -410,8 +429,8 @@ details summary{cursor:pointer;font-weight:600;padding:10px 0}
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script src="config.js"></script>
 <script>
-const APP_VERSION = "2026.12.19-3";
-const APP_VERSION_NOTE = "Vitamins and minerals";
+const APP_VERSION = "2026.12.19-4";
+const APP_VERSION_NOTE = "Water, day notes, saved meals, voice, better store-brand ranking";
 document.querySelectorAll("[data-ver]").forEach(p => p.textContent = `Brimly version ${APP_VERSION}`);
 async function checkUpdate() {
   try {
@@ -516,7 +535,7 @@ function say(t = "") {
 }
 function fail(what, error) {
   const m = error?.message || String(error);
-  if (/schema cache|does not exist|column|check constraint/i.test(m)) say(`${what}. The database needs an update: run the setup SQL files (setup2 to setup5) in Supabase, then reload.`);
+  if (/schema cache|does not exist|column|check constraint/i.test(m)) say(`${what}. The database needs an update: run the setup SQL files (setup2 to setup6) in Supabase, then reload.`);
   else say(`${what}: ${m}`);
 }
 
@@ -525,7 +544,7 @@ const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 /* ---------- state ---------- */
 const DEFAULT_T = { calories: 2200, protein: 160, carbs: 220, fat: 70 };
-const S = { uid: null, day: todayStr(), entries: [], recent: [], targets: { ...DEFAULT_T }, foods: [], recipes: [], weights: [], meals: savedMeals, open: new Set(), meal: mealFor(savedMeals), tab: "today", ftab: "foods", range: 7 };
+const S = { dayRow: null, savedMeals: [], uid: null, day: todayStr(), entries: [], recent: [], targets: { ...DEFAULT_T }, foods: [], recipes: [], weights: [], meals: savedMeals, open: new Set(), meal: mealFor(savedMeals), tab: "today", ftab: "foods", range: 7 };
 
 async function loadEntries() {
   const { data, error } = await db.from("entries").select("*").eq("eaten_on", S.day).order("created_at");
@@ -551,12 +570,91 @@ async function loadTargets() {
   const { data, error } = await db.from("profiles").select("*");
   if (error) return fail("Couldn’t load targets", error);
   if (Array.isArray(data[0]?.favorites)) { FAVS = data[0].favorites; try { localStorage.setItem("brimly.favs", JSON.stringify(FAVS)); } catch {} renderChips(); }
+  if (num(data[0]?.water_goal) > 0) { WATER_GOAL = num(data[0].water_goal); try { localStorage.setItem("brimly.water", WATER_GOAL); } catch {} if (S.dayRow) renderDay(); }
   if (["dv", "m", "f"].includes(data[0]?.micro_basis)) { BASIS = data[0].micro_basis; try { localStorage.setItem("brimly.basis", BASIS); } catch {} }
   const pm = cleanMeals(data[0]?.meals); if (pm && pm.length) { S.meals = pm; try { localStorage.setItem("brimly.meals", JSON.stringify(pm)); } catch {} }
   if (data[0]) S.targets = { calories: num(data[0].calories), protein: num(data[0].protein), carbs: num(data[0].carbs), fat: num(data[0].fat) };
   renderToday(); renderProgress();
 }
-const loadAll = () => Promise.all([loadTargets(), loadEntries(), loadRecent(), loadFoods(), loadRecipes(), loadWeights()]);
+/* ---------- day row: water and note (setup6.sql) ---------- */
+let WATER_GOAL = 64; try { WATER_GOAL = num(localStorage.getItem("brimly.water")) || 64; } catch {}
+let warned6 = false;
+const need6 = err => { if (!warned6 && err && /days|saved_meals|water_goal|schema cache|does not exist/i.test(err.message || "")) { warned6 = true; say("Water, notes and saved meals need setup6.sql. Run it in Supabase to keep them."); return true; } return false; };
+async function loadDay() {
+  const day = S.day, { data, error } = await db.from("days").select("*").eq("day", day);
+  if (day !== S.day) return;
+  S.dayRow = error ? { water_oz: 0, note: "" } : (data[0] || { water_oz: 0, note: "" });
+  if (error) need6(error);
+  renderDay();
+}
+let dayTimer = null;
+function saveDay() {
+  clearTimeout(dayTimer);
+  const day = S.day, row = { user_id: S.uid, day, water_oz: num(S.dayRow.water_oz), note: S.dayRow.note || null, updated_at: new Date().toISOString() };
+  dayTimer = setTimeout(async () => { const { error } = await db.from("days").upsert(row, { onConflict: "user_id,day" }); if (error && !need6(error)) fail("Not saved", error); }, 500);
+}
+function renderDay() {
+  const w = num(S.dayRow?.water_oz), pct = Math.min(100, w / WATER_GOAL * 100);
+  $("wSum").textContent = `${fmt(w)} of ${fmt(WATER_GOAL)} oz · ${Math.round(w / 8 * 10) / 10} cups`;
+  $("wFill").style.width = pct + "%";
+  if (document.activeElement !== $("dayNote")) $("dayNote").value = S.dayRow?.note || "";
+  const n = (S.dayRow?.note || "").trim();
+  $("noteSum").textContent = n ? (n.length > 60 ? n.slice(0, 60) + "…" : n) : "How you felt, training, anything unusual";
+}
+document.addEventListener("click", ev => {
+  const b = ev.target.closest("[data-water]"); if (!b || !S.dayRow) return;
+  S.dayRow.water_oz = Math.max(0, num(S.dayRow.water_oz) + num(b.dataset.water)); renderDay(); saveDay();
+});
+$("dayNote").addEventListener("input", () => { if (!S.dayRow) return; S.dayRow.note = $("dayNote").value; renderDay(); saveDay(); });
+
+/* ---------- saved meals: a group of items logged together in one tap ---------- */
+async function loadSavedMeals() {
+  const { data, error } = await db.from("saved_meals").select("*").order("name");
+  S.savedMeals = error ? [] : data; if (error) need6(error);
+  renderChips(); renderFoods();
+}
+async function saveMealFrom(m) {
+  const rows = S.entries.filter(x => mealOf(x) === m); if (!rows.length) return;
+  const name = (prompt(`Name this meal so you can log it again in one tap:`, `My ${m.toLowerCase()}`) || "").trim(); if (!name) return;
+  const items = rows.map(x => ({ name: x.name, calories: num(x.calories), protein: num(x.protein), carbs: num(x.carbs), fat: num(x.fat), ...(hasMicro(x.micros) ? { micros: x.micros } : {}) }));
+  const { error } = await db.from("saved_meals").insert({ name, items });
+  if (error) { if (!need6(error)) fail("Not saved", error); return; }
+  await loadSavedMeals(); say(`Saved “${name}”. It’s in your quick picks with 🍽.`);
+}
+async function logSavedMeal(sm) {
+  const m = S.meal, rows = (sm.items || []).map(i => ({ ...i, meal: m, eaten_on: S.day }));
+  const { data, error } = await tryMicro(r => db.from("entries").insert(r).select(), rows);
+  if (error) return fail("Not saved", error);
+  S.open.delete(m); await Promise.all([loadEntries(), loadRecent()]);
+  const ids = (data || []).map(r => r.id);
+  toast(`Logged ${sm.name} to ${m}: ${rows.length} ${rows.length === 1 ? "item" : "items"}, ${fmt(sum(rows, "calories"))} kcal`, async () => {
+    const { error } = await db.from("entries").delete().in("id", ids); if (error) return fail("Couldn’t undo", error);
+    await Promise.all([loadEntries(), loadRecent()]);
+  });
+}
+async function deleteSavedMeal(sm) {
+  if (!confirm(`Delete the saved meal “${sm.name}”? Items you already logged stay.`)) return;
+  const { error } = await db.from("saved_meals").delete().eq("id", sm.id); if (error) return fail("Couldn’t delete", error);
+  loadSavedMeals();
+}
+
+/* ---------- voice: fills the search box (works where the browser offers speech recognition) ---------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (SR) {
+  $("mic").hidden = false;
+  let rec = null;
+  $("mic").onclick = () => {
+    if (rec) { rec.stop(); return; }
+    rec = new SR(); rec.lang = "en-US"; rec.interimResults = true; rec.maxAlternatives = 1;
+    $("mic").setAttribute("aria-pressed", "true"); say("Listening… say a food, like “Sola plain bagel”.");
+    rec.onresult = ev => { const t = [...ev.results].map(r => r[0].transcript).join(" ").trim(); $("q").value = t; if (ev.results[ev.results.length - 1].isFinal) $("q").dispatchEvent(new Event("input")); };
+    rec.onerror = ev => say(ev.error === "not-allowed" || ev.error === "service-not-allowed" ? "Voice isn’t allowed here. Tap the search box and use the microphone key on your keyboard instead." : "Didn’t catch that. Try again, or use the keyboard’s microphone key.");
+    rec.onend = () => { rec = null; $("mic").removeAttribute("aria-pressed"); };
+    try { rec.start(); } catch { rec = null; say("Voice isn’t available here. Use the microphone key on your keyboard instead."); }
+  };
+}
+
+const loadAll = () => Promise.all([loadTargets(), loadEntries(), loadRecent(), loadFoods(), loadRecipes(), loadWeights(), loadDay(), loadSavedMeals()]);
 
 /* ---------- navigation ---------- */
 const TABS = [["today", "Today", "home"], ["foods", "My foods", "food"], ["progress", "Progress", "prog"], ["menu", "Menu", "menu"]];
@@ -775,8 +873,8 @@ const editEntry = e => openEntry({
 /* ---------- Today ---------- */
 const todaySearch = makeSearcher($("q"), $("results"), pickFood, q => { todaySearch.clear(); say(); openFood(null, "", { name: q.replace(/\b\w/g, c => c.toUpperCase()), thenLog: true }); });
 $("find").onsubmit = ev => { ev.preventDefault(); const q = $("q").value.trim(); if (q.length >= 2) todaySearch.run(q); };
-$("prevDay").onclick = () => { S.day = addDays(S.day, -1); loadEntries(); };
-$("nextDay").onclick = () => { S.day = addDays(S.day, 1); loadEntries(); };
+$("prevDay").onclick = () => { S.day = addDays(S.day, -1); loadEntries(); loadDay(); };
+$("nextDay").onclick = () => { S.day = addDays(S.day, 1); loadEntries(); loadDay(); };
 $("manualAdd").onclick = () => openEntry({ title: "Quick add", meal: S.meal, name: "", onSave: addToLog });
 const renderAdding = () => $("addingTo").textContent = `Adding to ${S.meal}`;
 
@@ -807,7 +905,8 @@ function renderToday() {
     const head = h("div", { class: "mhead" }, left, h("div", { class: "acts" },
       rows.length ? null : h("button", { type: "button", class: "copy", title: "Copy from yesterday", "aria-label": `Copy ${m} from yesterday`, onclick: () => copyYesterday(m) }, ic(ICON.copy)),
       h("button", { type: "button", class: "plus", "aria-label": `Add to ${m}`, onclick: goAdd }, ic(ICON.plus))));
-    return h("section", { class: "mcard", "aria-label": m }, head, ...(open ? rows.map(entryRow) : []));
+    return h("section", { class: "mcard", "aria-label": m }, head, ...(open ? [...rows.map(entryRow),
+      h("div", { class: "msave" }, h("button", { type: "button", onclick: () => saveMealFrom(m) }, rows.length > 1 ? "Save these as a meal" : "Save as a meal"))] : []));
   }));
 }
 function nutRow(label, val, target, unit, limit) {
@@ -888,10 +987,11 @@ async function copyYesterday(m) {
 function renderChips() {
   const by = new Map();
   S.recent.filter(r => r.name !== "Quick add").forEach((r, i) => { const o = by.get(r.name) || { row: r, n: 0, first: i }; o.n++; by.set(r.name, o); });
+  const meals = (S.savedMeals || []).map(sm => ({ sm }));
   const favs = FAVS.map(f => ({ row: f, fav: true }));
   const top = [...favs, ...[...by.values()].filter(o => !isFav(o.row.name)).sort((a, b) => b.n - a.n || a.first - b.first)].slice(0, Math.max(8, favs.length));
-  $("chips").hidden = !top.length;
-  $("chips").replaceChildren(...top.map(o => h("button", { type: "button", class: o.fav ? "chip fav" : "chip", title: o.row.name,
+  $("chips").hidden = !top.length && !meals.length;
+  $("chips").replaceChildren(...meals.map(o => h("button", { type: "button", class: "chip smeal", title: `Log ${o.sm.name}`, onclick: () => logSavedMeal(o.sm) }, o.sm.name)), ...top.map(o => h("button", { type: "button", class: o.fav ? "chip fav" : "chip", title: o.row.name,
     onclick: () => openEntry({ title: o.fav ? "Log favorite" : "Add again", meal: S.meal, name: o.row.name, macros: o.row, onSave: addToLog, favable: true }) }, o.row.name)));
 }
 
@@ -997,8 +1097,23 @@ $("notFoundBtn").onclick = async () => { const c = lastCode; await stopScan(); o
 /* ---------- My foods ---------- */
 $("fFoods").onclick = () => { S.ftab = "foods"; renderFoods(); };
 $("fRecipes").onclick = () => { S.ftab = "recipes"; renderFoods(); };
+$("fMeals").onclick = () => { S.ftab = "meals"; renderFoods(); };
 $("newItem").onclick = () => S.ftab === "foods" ? openFood(null, "") : openRecipe();
 function renderFoods() {
+  $("fMeals").setAttribute("aria-pressed", S.ftab === "meals");
+  if (S.ftab === "meals") {
+    $("fFoods").setAttribute("aria-pressed", false); $("fRecipes").setAttribute("aria-pressed", false);
+    $("newItem").hidden = true;
+    $("foodHint").textContent = "To save a meal, open a meal on Today and tap “Save these as a meal”. Saved meals sit at the front of your quick picks.";
+    const list = S.savedMeals || [];
+    return $("foodList").replaceChildren(...(list.length ? list.map(sm => h("div", { class: "item" },
+      h("div", { style: "flex:1;min-width:0" }, h("b", {}, sm.name), h("span", { class: "mute", style: "display:block" }, `${(sm.items || []).length} items · ${fmt(sum(sm.items || [], "calories"))} kcal`),
+        h("span", { class: "mute", style: "display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" }, (sm.items || []).map(i => splitEntry(i.name).name).join(", "))),
+      h("button", { type: "button", class: "btn soft", style: "height:40px;padding:0 16px;flex:none", onclick: () => logSavedMeal(sm) }, "Log"),
+      h("button", { type: "button", class: "del", "aria-label": `Delete ${sm.name}`, onclick: () => deleteSavedMeal(sm) }, "−")))
+      : [h("p", { class: "mute", style: "text-align:center;margin:12px 0" }, "No saved meals yet.")]));
+  }
+  $("newItem").hidden = false;
   const isF = S.ftab === "foods";
   $("fFoods").setAttribute("aria-pressed", isF); $("fRecipes").setAttribute("aria-pressed", !isF);
   $("newItem").replaceChildren(ic(ICON.plus), isF ? " New food" : " New recipe");
@@ -1207,7 +1322,13 @@ $("tBasis").onchange = () => {
   db.from("profiles").upsert({ user_id: S.uid, micro_basis: BASIS }, { onConflict: "user_id" }).then(r => say(r?.error ? "Saved on this device. Run setup5.sql to sync it." : "Vitamin and mineral targets updated."), () => {});
   renderToday(); renderProgress();
 };
-function fillTargets() { $("tBasis").value = BASIS; $("tCal").value = S.targets.calories; $("tP").value = S.targets.protein; $("tC").value = S.targets.carbs; $("tF").value = S.targets.fat; $("xOut").hidden = true; }
+$("tWater").onchange = () => {
+  const v = num($("tWater").value); if (!(v > 0)) return say("Enter a water goal above 0.");
+  WATER_GOAL = v; try { localStorage.setItem("brimly.water", v); } catch {}
+  db.from("profiles").upsert({ user_id: S.uid, water_goal: v }, { onConflict: "user_id" }).then(r => say(r?.error ? "Saved on this device. Run setup6.sql to sync it." : "Water goal saved."), () => {});
+  renderDay();
+};
+function fillTargets() { $("tBasis").value = BASIS; $("tWater").value = WATER_GOAL; $("tCal").value = S.targets.calories; $("tP").value = S.targets.protein; $("tC").value = S.targets.carbs; $("tF").value = S.targets.fat; $("xOut").hidden = true; }
 $("tForm").onsubmit = async ev => {
   ev.preventDefault();
   const t = { calories: num($("tCal").value), protein: num($("tP").value), carbs: num($("tC").value), fat: num($("tF").value) };
@@ -1235,7 +1356,7 @@ $("xUse").onclick = () => { if (!X) return; $("tCal").value = X.calories; $("tP"
 async function fetchAll(t) {
   const out = [];
   for (let i = 0; ; i += 1000) {
-    const { data, error } = await db.from(t).select("*").order("created_at").range(i, i + 999);
+    const { data, error } = await db.from(t).select("*").order(t === "days" ? "day" : "created_at").range(i, i + 999);
     if (error) throw error; out.push(...data); if (data.length < 1000) break;
   }
   return out;
@@ -1245,7 +1366,8 @@ $("bJson").onclick = async () => {
   say("Preparing your backup…");
   try {
     const [entries, foods, recipes, weights] = await Promise.all(["entries", "foods", "recipes", "weights"].map(fetchAll));
-    download(`macro-tracker-backup-${todayStr()}.json`, JSON.stringify({ app: "macro-tracker", version: 1, saved: new Date().toISOString(), targets: S.targets, entries, foods, recipes, weights }, null, 1), "application/json");
+    const [days, saved_meals] = await Promise.all(["days", "saved_meals"].map(t => fetchAll(t).catch(() => [])));
+    download(`brimly-backup-${todayStr()}.json`, JSON.stringify({ app: "macro-tracker", version: 2, saved: new Date().toISOString(), targets: S.targets, favorites: FAVS, entries, foods, recipes, weights, days, saved_meals }, null, 1), "application/json");
     say(`Backup downloaded: ${entries.length} entries, ${foods.length} foods, ${recipes.length} recipes, ${weights.length} weights.`);
   } catch (e) { fail("Couldn’t create the backup", e); }
 };
@@ -1272,6 +1394,8 @@ $("bFile").onchange = async () => {
       ["foods", A("foods").map(r => pick(r, ["name", "serving", "barcode", "calories", "protein", "carbs", "fat", "micros"]))],
       ["recipes", A("recipes").map(r => pick(r, ["name", "servings", "ingredients"]))]];
     for (const [t, rows] of jobs) for (const c of chunks(rows)) { const { error } = await tryMicro(x => db.from(t).insert(x), c); if (error) throw error; }
+    for (const c of chunks(A("saved_meals").map(r => pick(r, ["name", "items"])))) { const { error } = await db.from("saved_meals").insert(c); if (error) throw error; }
+    for (const c of chunks(A("days").map(r => ({ user_id: S.uid, ...pick(r, ["day", "water_oz", "note"]) })))) { const { error } = await db.from("days").upsert(c, { onConflict: "user_id,day" }); if (error) throw error; }
     const w = A("weights").map(r => ({ user_id: S.uid, weighed_on: r.weighed_on, pounds: r.pounds }));
     for (const c of chunks(w)) { const { error } = await db.from("weights").upsert(c, { onConflict: "user_id,weighed_on" }); if (error) throw error; }
     await loadAll(); say("Restore finished.");
