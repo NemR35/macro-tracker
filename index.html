@@ -85,6 +85,9 @@ label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
 .chip.fav::before{content:"★ ";color:var(--lemon)}
 .ver{text-align:center;font-size:12px;color:var(--mute);margin:4px 0 0;opacity:.8}
 #updBar{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;background:var(--ink);color:#fff;border-radius:16px;padding:14px 16px;font:600 15px Outfit,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+#syncPill{position:fixed;top:calc(8px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:70;background:var(--ink);color:#fff;border-radius:18px;padding:8px 16px;font:600 13px Outfit,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.2);max-width:calc(100% - 24px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#syncPill.ok{background:var(--green)}
+body.syncbar{padding-top:44px}
 .wcard{background:#fff;border-radius:22px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
 .wtitle{font:600 19px Outfit,sans-serif}
 .wbar{height:10px;border-radius:5px;background:var(--tint);overflow:hidden}
@@ -202,6 +205,7 @@ details summary{cursor:pointer;font-weight:600;padding:10px 0}
 <body>
 <div class="wrap">
 <button type="button" id="updBar" hidden>A newer version of Brimly is ready. Tap to update.</button>
+<button type="button" id="syncPill" hidden></button>
 <div id="msgbar"><p id="msg" role="status"></p></div>
 
 <section id="authView" class="screen auth">
@@ -429,8 +433,8 @@ details summary{cursor:pointer;font-weight:600;padding:10px 0}
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script src="config.js"></script>
 <script>
-const APP_VERSION = "2026.12.19-4";
-const APP_VERSION_NOTE = "Water, day notes, saved meals, voice, better store-brand ranking";
+const APP_VERSION = "2026.12.19-5";
+const APP_VERSION_NOTE = "Works offline: log now, syncs later";
 document.querySelectorAll("[data-ver]").forEach(p => p.textContent = `Brimly version ${APP_VERSION}`);
 async function checkUpdate() {
   try {
@@ -535,21 +539,122 @@ function say(t = "") {
 }
 function fail(what, error) {
   const m = error?.message || String(error);
+  if (typeof isNet === "function" && isNet(error)) return say(`${what}: you’re offline. Logging food, water and weight works offline; this one needs a connection.`);
   if (/schema cache|does not exist|column|check constraint/i.test(m)) say(`${what}. The database needs an update: run the setup SQL files (setup2 to setup6) in Supabase, then reload.`);
   else say(`${what}: ${m}`);
 }
 
 if (SUPABASE_URL.startsWith("PASTE")) say("Add your Supabase values to config.js.");
-const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+// Requests fail fast when offline and give up after 15 seconds on a bad connection, so the app falls back to saved data.
+const netFetch = (url, opt = {}) => {
+  if (!navigator.onLine) return Promise.reject(new TypeError("Failed to fetch (offline)"));
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 15000);
+  opt.signal?.addEventListener?.("abort", () => c.abort());
+  return fetch(url, { ...opt, signal: c.signal }).finally(() => clearTimeout(t));
+};
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { global: { fetch: netFetch } });
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) navigator.serviceWorker.register("sw.js").catch(e => console.log("Offline support unavailable", e));
+
+/* ---------- offline: saved copy of your data + a queue of changes that syncs when you're back ---------- */
+const isNet = e => !navigator.onLine || /failed to fetch|load failed|networkerror|network request failed|abort/i.test(String(e?.message || e || ""));
+const uuid = () => crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
+let Q = [], C = { entries: {}, days: {} }, flushing = false, cacheTimer = null;
+const QK = () => "brimly.queue." + S.uid, CK = () => "brimly.cache." + S.uid;
+function openStore() {
+  try { Q = JSON.parse(localStorage.getItem(QK())) || []; } catch { Q = []; }
+  try { C = JSON.parse(localStorage.getItem(CK())) || {}; } catch { C = {}; }
+  C.entries ||= {}; C.days ||= {}; renderSync();
+}
+function saveQ() { try { localStorage.setItem(QK(), JSON.stringify(Q)); } catch {} renderSync(); }
+function saveCache() {
+  clearTimeout(cacheTimer);
+  cacheTimer = setTimeout(() => {
+    const keep = Object.keys(C.entries).sort().slice(-21); // last 21 days you opened
+    C.entries = Object.fromEntries(keep.map(k => [k, C.entries[k]]));
+    const kd = Object.keys(C.days).sort().slice(-21); C.days = Object.fromEntries(kd.map(k => [k, C.days[k]]));
+    try { localStorage.setItem(CK(), JSON.stringify(C)); } catch {}
+  }, 300);
+}
+// Read with fallback: online result is saved; offline uses the saved copy.
+async function readOr(promise, put, get) {
+  let r; try { r = await promise; } catch (e) { r = { error: e }; }
+  if (!r.error) { put(r.data); saveCache(); return { data: r.data }; }
+  if (isNet(r.error)) { const d = get(); renderSync(); return d === undefined ? { error: r.error } : { data: d, cached: true }; }
+  return { error: r.error };
+}
+function runOp(o) {
+  if (o.op === "insert") return tryMicro(r => db.from(o.t).insert(r), o.row);
+  if (o.op === "update") return tryMicro(r => db.from(o.t).update(r).eq("id", o.id), o.row);
+  if (o.op === "delete") return db.from(o.t).delete().in("id", o.ids);
+  if (o.op === "upsert") return db.from(o.t).upsert(o.row, { onConflict: o.conflict });
+}
+// Save a change: straight to the database when online, otherwise into the queue on this device.
+async function write(o) {
+  o.at = new Date().toISOString();
+  if (navigator.onLine && !Q.length) {
+    let r; try { r = await runOp(o); } catch (e) { r = { error: e }; }
+    if (!r.error) return {};
+    if (!isNet(r.error)) return { error: r.error };
+  }
+  Q.push(o); saveQ(); setTimeout(flush, 0);
+  return { queued: true };
+}
+// Show queued changes on top of what the database (or the saved copy) returned.
+function overlay(rows, t, keep = () => true, key = null) {
+  let out = [...(rows || [])];
+  for (const o of Q) if (o.t === t) {
+    if (o.op === "insert") [].concat(o.row).forEach(r => { if (keep(r) && !out.some(x => x.id === r.id)) out.push({ created_at: o.at, ...r }); });
+    else if (o.op === "update") out = out.map(x => x.id === o.id ? { ...x, ...o.row } : x);
+    else if (o.op === "delete") out = out.filter(x => !o.ids.includes(x.id));
+    else if (o.op === "upsert" && key) [].concat(o.row).forEach(r => { if (!keep(r)) return; const i = out.findIndex(x => x[key] === r[key]); if (i >= 0) out[i] = { ...out[i], ...r }; else out.push({ id: "q-" + r[key], ...r }); });
+  }
+  return out;
+}
+async function flush() {
+  if (flushing || !Q.length || !navigator.onLine || !S.uid) return;
+  const { data } = await db.auth.getSession().catch(() => ({ data: {} }));
+  if (!data?.session) return renderSync();
+  flushing = true; renderSync();
+  let dropped = 0;
+  while (Q.length) {
+    let r; try { r = await runOp(Q[0]); } catch (e) { r = { error: e }; }
+    if (r.error) {
+      if (isNet(r.error)) break;
+      if (!(r.error.code === "23505" || /duplicate key/i.test(r.error.message || ""))) { dropped++; console.log("Dropped offline change", Q[0], r.error); }
+    }
+    Q.shift(); saveQ();
+  }
+  flushing = false; renderSync();
+  if (dropped) say(`${dropped} offline ${dropped === 1 ? "change" : "changes"} couldn’t be saved (the database refused ${dropped === 1 ? "it" : "them"}).`);
+  if (!Q.length) { renderSync(true); loadEntries(); loadRecent(); loadDay(); loadWeights(); }
+}
+let syncOkTimer = null;
+function renderSync(justSynced = false) { renderSync0(justSynced); document.body.classList.toggle("syncbar", !$("syncPill").hidden); }
+function renderSync0(justSynced = false) {
+  const p = $("syncPill"), n = Q.length, off = !navigator.onLine;
+  clearTimeout(syncOkTimer); p.classList.remove("ok");
+  if (!S.uid) return p.hidden = true;
+  if (off) { p.hidden = false; p.textContent = n ? `Offline · ${n} ${n === 1 ? "change" : "changes"} saved on this device` : "Offline · showing your saved data"; return; }
+  if (flushing) { p.hidden = false; p.textContent = `Syncing ${n} ${n === 1 ? "change" : "changes"}…`; return; }
+  if (n) { p.hidden = false; p.textContent = `${n} ${n === 1 ? "change" : "changes"} waiting to sync · tap to retry`; return; }
+  if (justSynced) { p.hidden = false; p.classList.add("ok"); p.textContent = "All changes synced"; syncOkTimer = setTimeout(() => { p.hidden = true; document.body.classList.remove("syncbar"); }, 2500); return; }
+  p.hidden = true;
+}
+$("syncPill").onclick = () => flush();
+addEventListener("online", () => { renderSync(); flush(); if (!Q.length) { loadAll(); } });
+addEventListener("offline", () => renderSync());
+setInterval(flush, 30000);
 
 /* ---------- state ---------- */
 const DEFAULT_T = { calories: 2200, protein: 160, carbs: 220, fat: 70 };
 const S = { dayRow: null, savedMeals: [], uid: null, day: todayStr(), entries: [], recent: [], targets: { ...DEFAULT_T }, foods: [], recipes: [], weights: [], meals: savedMeals, open: new Set(), meal: mealFor(savedMeals), tab: "today", ftab: "foods", range: 7 };
 
 async function loadEntries() {
-  const { data, error } = await db.from("entries").select("*").eq("eaten_on", S.day).order("created_at");
+  const day = S.day;
+  const { data, error } = await readOr(db.from("entries").select("*").eq("eaten_on", day).order("created_at"), d => C.entries[day] = d, () => C.entries[day] || []);
   if (error) return fail("Couldn’t load your log", error);
-  S.entries = data; renderToday();
+  if (day !== S.day) return;
+  S.entries = overlay(data, "entries", r => r.eaten_on === day); renderToday();
 }
 async function loadRecent() {
   const out = [];
@@ -558,16 +663,19 @@ async function loadRecent() {
     let { data, error } = await db.from("entries").select(cols)
       .gte("eaten_on", addDays(todayStr(), -60)).order("created_at", { ascending: false }).range(i * 1000, i * 1000 + 999);
     if (error && !S.noMicroCol && /micros/i.test(error.message || "")) { S.noMicroCol = true; i--; continue; }
+    if (error && isNet(error) && C.recent) { out.length = 0; out.push(...C.recent); break; }
     if (error) return;
     out.push(...data); if (data.length < 1000) break;
   }
-  S.recent = out; renderChips(); renderProgress();
+  if (navigator.onLine) { C.recent = out.slice(0, 3000); saveCache(); }
+  const cut = addDays(todayStr(), -60);
+  S.recent = overlay(out, "entries", r => r.eaten_on >= cut); renderChips(); renderProgress();
 }
-async function loadFoods() { const { data, error } = await db.from("foods").select("*").order("name"); if (error) return fail("Couldn’t load My foods", error); S.foods = data; renderFoods(); }
-async function loadRecipes() { const { data, error } = await db.from("recipes").select("*").order("name"); if (error) return fail("Couldn’t load recipes", error); S.recipes = data; renderFoods(); }
-async function loadWeights() { const { data, error } = await db.from("weights").select("*").gte("weighed_on", addDays(todayStr(), -120)).order("weighed_on"); if (error) return fail("Couldn’t load weights", error); S.weights = data; renderProgress(); renderWeight(); }
+async function loadFoods() { const { data, error } = await readOr(db.from("foods").select("*").order("name"), d => C.foods = d, () => C.foods); if (error) return fail("Couldn’t load My foods", error); S.foods = data; renderFoods(); }
+async function loadRecipes() { const { data, error } = await readOr(db.from("recipes").select("*").order("name"), d => C.recipes = d, () => C.recipes); if (error) return fail("Couldn’t load recipes", error); S.recipes = data; renderFoods(); }
+async function loadWeights() { const { data, error } = await readOr(db.from("weights").select("*").gte("weighed_on", addDays(todayStr(), -120)).order("weighed_on"), d => C.weights = d, () => C.weights); if (error) return fail("Couldn’t load weights", error); S.weights = overlay(data, "weights", () => true, "weighed_on").sort((a, b) => a.weighed_on < b.weighed_on ? -1 : 1); renderProgress(); renderWeight(); }
 async function loadTargets() {
-  const { data, error } = await db.from("profiles").select("*");
+  const { data, error } = await readOr(db.from("profiles").select("*"), d => C.profiles = d, () => C.profiles);
   if (error) return fail("Couldn’t load targets", error);
   if (Array.isArray(data[0]?.favorites)) { FAVS = data[0].favorites; try { localStorage.setItem("brimly.favs", JSON.stringify(FAVS)); } catch {} renderChips(); }
   if (num(data[0]?.water_goal) > 0) { WATER_GOAL = num(data[0].water_goal); try { localStorage.setItem("brimly.water", WATER_GOAL); } catch {} if (S.dayRow) renderDay(); }
@@ -581,9 +689,9 @@ let WATER_GOAL = 64; try { WATER_GOAL = num(localStorage.getItem("brimly.water")
 let warned6 = false;
 const need6 = err => { if (!warned6 && err && /days|saved_meals|water_goal|schema cache|does not exist/i.test(err.message || "")) { warned6 = true; say("Water, notes and saved meals need setup6.sql. Run it in Supabase to keep them."); return true; } return false; };
 async function loadDay() {
-  const day = S.day, { data, error } = await db.from("days").select("*").eq("day", day);
+  const day = S.day, { data, error } = await readOr(db.from("days").select("*").eq("day", day), d => C.days[day] = d, () => C.days[day] || []);
   if (day !== S.day) return;
-  S.dayRow = error ? { water_oz: 0, note: "" } : (data[0] || { water_oz: 0, note: "" });
+  S.dayRow = { water_oz: 0, note: "", ...(overlay(error ? [] : data, "days", r => r.day === day, "day")[0] || {}) };
   if (error) need6(error);
   renderDay();
 }
@@ -591,7 +699,7 @@ let dayTimer = null;
 function saveDay() {
   clearTimeout(dayTimer);
   const day = S.day, row = { user_id: S.uid, day, water_oz: num(S.dayRow.water_oz), note: S.dayRow.note || null, updated_at: new Date().toISOString() };
-  dayTimer = setTimeout(async () => { const { error } = await db.from("days").upsert(row, { onConflict: "user_id,day" }); if (error && !need6(error)) fail("Not saved", error); }, 500);
+  dayTimer = setTimeout(async () => { const { error } = await write({ t: "days", op: "upsert", row, conflict: "user_id,day" }); if (error && !need6(error)) fail("Not saved", error); }, 500);
 }
 function renderDay() {
   const w = num(S.dayRow?.water_oz), pct = Math.min(100, w / WATER_GOAL * 100);
@@ -609,7 +717,7 @@ $("dayNote").addEventListener("input", () => { if (!S.dayRow) return; S.dayRow.n
 
 /* ---------- saved meals: a group of items logged together in one tap ---------- */
 async function loadSavedMeals() {
-  const { data, error } = await db.from("saved_meals").select("*").order("name");
+  const { data, error } = await readOr(db.from("saved_meals").select("*").order("name"), d => C.saved = d, () => C.saved);
   S.savedMeals = error ? [] : data; if (error) need6(error);
   renderChips(); renderFoods();
 }
@@ -622,13 +730,13 @@ async function saveMealFrom(m) {
   await loadSavedMeals(); say(`Saved “${name}”. It’s in your quick picks with 🍽.`);
 }
 async function logSavedMeal(sm) {
-  const m = S.meal, rows = (sm.items || []).map(i => ({ ...i, meal: m, eaten_on: S.day }));
-  const { data, error } = await tryMicro(r => db.from("entries").insert(r).select(), rows);
+  const m = S.meal, rows = (sm.items || []).map(i => ({ ...i, id: uuid(), meal: m, eaten_on: S.day }));
+  const { error } = await write({ t: "entries", op: "insert", row: rows });
   if (error) return fail("Not saved", error);
   S.open.delete(m); await Promise.all([loadEntries(), loadRecent()]);
-  const ids = (data || []).map(r => r.id);
+  const ids = rows.map(r => r.id);
   toast(`Logged ${sm.name} to ${m}: ${rows.length} ${rows.length === 1 ? "item" : "items"}, ${fmt(sum(rows, "calories"))} kcal`, async () => {
-    const { error } = await db.from("entries").delete().in("id", ids); if (error) return fail("Couldn’t undo", error);
+    const { error } = await write({ t: "entries", op: "delete", ids }); if (error) return fail("Couldn’t undo", error);
     await Promise.all([loadEntries(), loadRecent()]);
   });
 }
@@ -719,6 +827,7 @@ function makeSearcher(input, list, onPick, onMissing = null) {
     const loc = local(q);
     renderResults(list, loc, onPick);
     if (q.length < 3) return say(loc.length ? "" : "Type at least 3 letters to search the food database.");
+    if (!navigator.onLine) return say(loc.length ? "Offline: showing My foods and recipes. The food database needs a connection; quick picks and Quick add work offline." : "You’re offline. The food database needs a connection. Use your quick picks, saved meals or Quick add.");
     const key = q.toLowerCase(), mine = ++seq;
     let foods = cache.get(key);
     if (!foods) {
@@ -841,7 +950,7 @@ function currentMicros() {
 $("eDelete").onclick = async () => { if (E?.onDelete && await E.onDelete()) closeSheet("entrySheet"); };
 
 async function addToLog(row) {
-  const { error } = await tryMicro(r => db.from("entries").insert(r), { ...row, eaten_on: S.day });
+  const { error } = await write({ t: "entries", op: "insert", row: { ...row, id: uuid(), eaten_on: S.day } });
   if (error) { fail("Not saved", error); return false; }
   await Promise.all([loadEntries(), loadRecent()]);
   S.open.delete(row.meal); renderToday(); todaySearch.clear(); S.meal = row.meal; renderAdding(); setTimeout(() => say(`Added to ${row.meal}.`), 0);
@@ -866,8 +975,8 @@ $("eFav").onclick = () => {
 const pickFood = f => openEntry({ title: "Add food", meal: S.meal, name: f.name, food: f, onSave: addToLog });
 const editEntry = e => openEntry({
   title: "Edit entry", meal: mealOf(e), name: e.name, macros: e, saveLabel: "Save changes", deleteLabel: "Delete entry", favable: true,
-  onSave: async row => { const { error } = await tryMicro(r => db.from("entries").update(r).eq("id", e.id), row); if (error) { fail("Not saved", error); return false; } await Promise.all([loadEntries(), loadRecent()]); return true; },
-  onDelete: async () => { const { error } = await db.from("entries").delete().eq("id", e.id); if (error) { fail("Couldn’t delete", error); return false; } await Promise.all([loadEntries(), loadRecent()]); return true; }
+  onSave: async row => { const { error } = await write({ t: "entries", op: "update", id: e.id, row }); if (error) { fail("Not saved", error); return false; } await Promise.all([loadEntries(), loadRecent()]); return true; },
+  onDelete: async () => { const { error } = await write({ t: "entries", op: "delete", ids: [e.id] }); if (error) { fail("Couldn’t delete", error); return false; } await Promise.all([loadEntries(), loadRecent()]); return true; }
 });
 
 /* ---------- Today ---------- */
@@ -965,22 +1074,25 @@ function toast(text, undo) {
   document.body.append(t); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.remove(), 7000);
 }
 async function quickDelete(x) {
-  const { error } = await db.from("entries").delete().eq("id", x.id);
+  const { error } = await write({ t: "entries", op: "delete", ids: [x.id] });
   if (error) return fail("Couldn’t delete", error);
   say();
   await Promise.all([loadEntries(), loadRecent()]);
   toast(`Removed ${splitEntry(x.name).name}`, async () => {
-    const { error: e2 } = await db.from("entries").insert({ name: x.name, meal: x.meal, calories: x.calories, protein: x.protein, carbs: x.carbs, fat: x.fat, eaten_on: x.eaten_on });
+    const { error: e2 } = await write({ t: "entries", op: "insert", row: { id: uuid(), name: x.name, meal: x.meal, calories: x.calories, protein: x.protein, carbs: x.carbs, fat: x.fat, eaten_on: x.eaten_on, ...(x.micros ? { micros: x.micros } : {}) } });
     if (e2) return fail("Couldn’t undo", e2);
     await Promise.all([loadEntries(), loadRecent()]);
   });
 }
 async function copyYesterday(m) {
-  const { data, error } = await db.from("entries").select("*").eq("eaten_on", addDays(S.day, -1)).in("meal", m === "PM Snack" ? ["PM Snack", "Snacks"] : [m]);
+  const y = addDays(S.day, -1), ms = m === "PM Snack" ? ["PM Snack", "Snacks"] : [m];
+  let { data, error } = await db.from("entries").select("*").eq("eaten_on", y).in("meal", ms);
+  if (error && isNet(error) && C.entries[y]) { data = C.entries[y].filter(x => ms.includes(x.meal)); error = null; }
   if (error) return fail("Couldn’t copy", error);
+  data = overlay(data, "entries", r => r.eaten_on === y && ms.includes(r.meal));
   if (!data.length) return say(`Nothing was logged for ${m.toLowerCase()} the day before.`);
-  const rows = data.map(x => ({ name: x.name, meal: m, calories: x.calories, protein: x.protein, carbs: x.carbs, fat: x.fat, eaten_on: S.day, ...(x.micros ? { micros: x.micros } : {}) }));
-  const r = await tryMicro(rs => db.from("entries").insert(rs), rows);
+  const rows = data.map(x => ({ id: uuid(), name: x.name, meal: m, calories: x.calories, protein: x.protein, carbs: x.carbs, fat: x.fat, eaten_on: S.day, ...(x.micros ? { micros: x.micros } : {}) }));
+  const r = await write({ t: "entries", op: "insert", row: rows });
   if (r.error) return fail("Not saved", r.error);
   S.open.delete(m); await Promise.all([loadEntries(), loadRecent()]); say(`Copied ${rows.length} ${rows.length === 1 ? "item" : "items"} to ${m}.`);
 }
@@ -1204,7 +1316,7 @@ $("wForm").onsubmit = async ev => {
   ev.preventDefault();
   const lb = num($("wIn").value);
   if (!(lb > 40 && lb < 900)) return say("Enter your weight in pounds, for example 182.4.");
-  const { error } = await db.from("weights").upsert({ user_id: S.uid, weighed_on: todayStr(), pounds: lb }, { onConflict: "user_id,weighed_on" });
+  const { error } = await write({ t: "weights", op: "upsert", row: { user_id: S.uid, weighed_on: todayStr(), pounds: lb }, conflict: "user_id,weighed_on" });
   if (error) return fail("Not saved", error);
   $("wIn").value = ""; await loadWeights(); say("Weight saved.");
 };
@@ -1301,7 +1413,8 @@ function renderWeight() {
 }
 async function delWeight(w) {
   if (!confirm("Delete this weight?")) return;
-  const { error } = await db.from("weights").delete().eq("id", w.id);
+  if (String(w.id).startsWith("q-")) return say("This weight is still waiting to sync. Delete it once you’re back online.");
+  const { error } = await write({ t: "weights", op: "delete", ids: [w.id] });
   if (error) return fail("Couldn’t delete", error);
   await loadWeights();
 }
@@ -1314,7 +1427,10 @@ const grp = (t, ...b) => h("section", { class: "mgroup" }, h("h2", {}, t), h("di
 $("menuBox").replaceChildren(
   grp("Plan", mbtn("target", "Targets and goals", { go: () => show("targets") }), mbtn("scale", "Weight check", { go: () => { show("weight"); $("wIn").focus(); } }), mbtn("lift", "Lifting", { soon: true })),
   grp("Library", mbtn("bowl", "My foods", { go: () => { S.ftab = "foods"; renderFoods(); show("foods"); } }), mbtn("book", "Recipes and saved meals", { go: () => { S.ftab = "recipes"; renderFoods(); show("foods"); } })),
-  grp("Account", mbtn("save", "Backup and export", { go: () => show("backup") }), mbtn("users", "Invite family and friends", { soon: true }), mbtn("out", "Sign out", { go: () => db.auth.signOut() })));
+  grp("Account", mbtn("save", "Backup and export", { go: () => show("backup") }), mbtn("users", "Invite family and friends", { soon: true }), mbtn("out", "Sign out", { go: () => {
+    if (Q.length && !confirm(`${Q.length} offline ${Q.length === 1 ? "change hasn’t" : "changes haven’t"} synced yet. Signing out now keeps them on this device until you sign in again. Sign out?`)) return;
+    signingOut = true; try { localStorage.removeItem("brimly.last"); } catch {} db.auth.signOut().finally(() => signingOut = false);
+  } })));
 
 /* ---------- Targets and TDEE ---------- */
 $("tBasis").onchange = () => {
@@ -1421,16 +1537,21 @@ $("auth").onsubmit = async ev => {
   $("authGo").disabled = false;
   say(error ? error.message : data.session ? "" : "Check your email to confirm, then sign in.");
 };
+let signingOut = false;
 db.auth.onAuthStateChange((_, session) => {
+  // No connection and the sign-in can't be refreshed: keep working with your saved data; it syncs once you're back online.
+  let last = null; try { last = JSON.parse(localStorage.getItem("brimly.last")); } catch {}
+  if (!session && !signingOut && !navigator.onLine && last?.id) session = { user: last, offline: true };
   $("authView").hidden = !!session; $("appView").hidden = !session; $("tabs").hidden = !session;
   if (session && S.uid !== session.user.id) {
     S.uid = session.user.id; $("who").textContent = "Signed in as " + (session.user.email || "");
-    show("today"); setTimeout(loadAll);
+    if (!session.offline) try { localStorage.setItem("brimly.last", JSON.stringify({ id: session.user.id, email: session.user.email })); } catch {}
+    openStore(); show("today"); setTimeout(() => { loadAll(); flush(); });
   }
-  if (!session) { S.uid = null; stopScan(); }
+  if (!session) { S.uid = null; renderSync(); stopScan(); }
 });
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && S.uid && ![...document.querySelectorAll(".sheet")].some(s => !s.hidden)) { loadEntries(); loadRecent(); }
+  if (!document.hidden && S.uid && ![...document.querySelectorAll(".sheet")].some(s => !s.hidden)) { flush(); loadEntries(); loadRecent(); }
 });
 </script>
 </body>

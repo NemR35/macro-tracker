@@ -1,0 +1,43 @@
+// Brimly service worker: lets the app open with no signal.
+// - The app page and config: network first, so updates arrive as soon as you're online; saved copy when offline.
+// - Libraries, fonts and icons: saved copy first (they never change at the same address).
+// - Your data (Supabase) and food search are never cached here; the app keeps its own offline copy and queue.
+const CACHE = "brimly-v1";
+const SHELL = ["./", "./index.html", "./config.js", "./manifest.webmanifest", "./icon.svg", "./icon-180.png", "./icon-192.png", "./favicon-32.png",
+  "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js",
+  "https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"];
+
+self.addEventListener("install", (e) => {
+  e.waitUntil(caches.open(CACHE).then((c) => Promise.allSettled(SHELL.map((u) => c.add(new Request(u, { cache: "reload" }))))).then(() => self.skipWaiting()));
+});
+self.addEventListener("activate", (e) => {
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+});
+
+const networkFirst = async (req) => {
+  const c = await caches.open(CACHE);
+  try {
+    const res = await fetch(req, { cache: "no-store" });
+    if (res.ok) c.put(req.mode === "navigate" ? "./index.html" : new URL(req.url).pathname, res.clone());
+    return res;
+  } catch {
+    return (await c.match(req.mode === "navigate" ? "./index.html" : req, { ignoreSearch: true })) || (await c.match("./index.html")) || Response.error();
+  }
+};
+const cacheFirst = async (req) => {
+  const c = await caches.open(CACHE), hit = await c.match(req, { ignoreSearch: true });
+  if (hit) return hit;
+  const res = await fetch(req);
+  if (res.ok || res.type === "opaque") c.put(req, res.clone());
+  return res;
+};
+
+self.addEventListener("fetch", (e) => {
+  const req = e.request, url = new URL(req.url);
+  if (req.method !== "GET") return;
+  if (url.hostname.endsWith("supabase.co") || url.hostname.includes("openfoodfacts")) return; // data: handled by the app
+  if (url.searchParams.has("check")) return; // the app's "is there a newer version?" check must hit the network
+  const own = url.origin === location.origin;
+  if (req.mode === "navigate" || (own && /\/(index\.html|config\.js)?$|\.html$|config\.js$/.test(url.pathname))) return e.respondWith(networkFirst(req));
+  if (own || /cdn\.jsdelivr\.net|fonts\.(googleapis|gstatic)\.com/.test(url.hostname)) return e.respondWith(cacheFirst(req));
+});
