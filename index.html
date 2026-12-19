@@ -15,6 +15,15 @@ function brimlyTheme() {
   return { auto: p.auto !== false, dec: p.dec || "christmas", pick: p.pick || "sea", snow: p.snow !== false, season, theme: p.auto !== false ? season : (p.pick || "sea") };
 }
 document.documentElement.dataset.theme = brimlyTheme().theme;
+// Layout: Auto uses the desktop layout on wide screens (laptops, desktops); phones always get the app layout.
+function brimlyLayout() { let p = "auto"; try { p = localStorage.getItem("brimly.layout") || "auto"; } catch (e) {} return { pref: p, desk: p === "desktop" || (p === "auto" && innerWidth >= 1024) }; }
+document.documentElement.classList.toggle("desk", brimlyLayout().desk);
+// Phone layout: lock zoom so the app feels like an app (no pinch, no double-tap, no jump when tapping a field).
+function brimlyZoom(desk) {
+  document.querySelector('meta[name="viewport"]').content = desk ? "width=device-width, initial-scale=1, viewport-fit=cover"
+    : "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover";
+}
+brimlyZoom(brimlyLayout().desk);
 </script>
 <title>Brimly</title>
 <meta name="description" content="Brimly: food, macros, hydration and lifting in one place.">
@@ -135,6 +144,59 @@ body.syncbar{padding-top:44px}
 .pitem input{width:22px;height:22px;flex:none;accent-color:var(--green)}
 .pitem .pt{flex:1;min-width:0}.pitem .pt b{display:block;font-weight:600;font-size:15px}.pitem .pt span{font-size:13px;color:var(--mute)}
 .pitem .chg{color:var(--link);font-weight:600;font-size:14px;flex:none}
+html:not(.desk){touch-action:manipulation}
+html:not(.desk) input,html:not(.desk) select,html:not(.desk) textarea{font-size:16px}
+html.desk #foodHint{text-align:left!important}
+.tcol{display:contents}
+.tmac{display:none}
+html.desk .tmac{display:flex;flex-direction:column;gap:10px;margin-top:4px}
+html.desk .tsum .legend{display:none}
+.tmac .nrow.mp .nb i{background:var(--peach)}.tmac .nrow.mc .nb i{background:var(--lemon)}.tmac .nrow.mf .nb i{background:var(--leaf)}
+#s-today .head{order:0}.tsum{order:1}#weekBanner{order:2}.tleft>*{order:3}.tmid>*{order:4}.tright>.wcard,.tright>#nutCard,.tright>#noteCard{order:5}#s-today>.ver{order:6}
+/* ---------- desktop layout (wide screens, or forced in Appearance) ---------- */
+html.desk body{font-size:15px}
+html.desk .wrap{max-width:none;padding:0 32px 0 252px}
+html.desk #tabs{top:0;bottom:0;right:auto;width:220px;flex-direction:column;justify-content:flex-start;align-items:stretch;padding:22px 14px;gap:18px;border-right:1px solid var(--line)}
+html.desk .sbrand{display:flex;align-items:center;gap:10px;font:700 22px Outfit,sans-serif;padding:0 8px}
+html.desk .sbrand img{border-radius:10px}
+html.desk #tabs .tbtns{flex-direction:column;gap:4px;max-width:none}
+html.desk #tabs button{flex:none;flex-direction:row;gap:10px;font-size:15px;padding:6px 8px;border-radius:14px;justify-content:flex-start}
+html.desk #tabs button span{width:40px;height:34px}
+html.desk #tabs button:hover{background:var(--tint)}
+html.desk .sver{display:block;margin-top:auto;text-align:left;padding:0 8px}
+html.desk .screen{padding:24px 0 48px;max-width:1500px;margin:0 auto}
+html.desk #s-today>.ver{display:none}
+html.desk #s-today{display:grid;grid-template-columns:minmax(300px,1fr) minmax(380px,1.35fr) minmax(290px,.95fr);grid-template-areas:"head head head" "left mid right";gap:22px;align-items:start}
+html.desk #s-today .head{grid-area:head;justify-content:flex-start;gap:16px}
+html.desk #s-today .head>div{min-width:260px;text-align:center}
+html.desk .tcol{display:flex;flex-direction:column;gap:14px;min-width:0}
+html.desk .tleft{grid-area:left;position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto;padding:2px}
+html.desk .tmid{grid-area:mid}
+html.desk .tright{grid-area:right;position:sticky;top:16px}
+html.desk .tsum{background:var(--card);border-radius:22px;padding:16px 18px;display:flex;flex-direction:column;gap:8px}
+html.desk .chips{flex-wrap:wrap;overflow:visible}
+html.desk .chip{max-width:100%}
+@media (max-width:1279px){html.desk #s-today{grid-template-columns:minmax(300px,1fr) minmax(360px,1.4fr);grid-template-areas:"head head" "left mid" "right mid"}html.desk .tleft{position:static;max-height:none}html.desk .tright{position:static}}
+html.desk #s-progress{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}
+html.desk #s-progress>div:first-child,html.desk #s-progress>.seg,html.desk #s-progress>.streak{grid-column:1/-1}
+html.desk #s-progress>.seg{max-width:360px}
+html.desk #s-progress .card{margin:0}
+html.desk #s-foods>.seg{max-width:480px}
+html.desk #foodList{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+html.desk #newItem{max-width:320px}
+html.desk #s-menu,html.desk #s-targets,html.desk #s-weight,html.desk #s-backup,html.desk #s-theme{max-width:760px}
+html.desk #toast{bottom:24px;left:calc(50% + 110px)}
+html.desk #updBar{bottom:24px;left:252px;right:32px}
+html.desk #syncPill{left:calc(50% + 110px)}
+html.desk .sheet{align-items:center}
+html.desk .panel{border-radius:24px;max-height:86vh;padding:24px}
+html.desk #parseSheet .panel{max-width:640px}
+html.desk button:not(:disabled),html.desk summary,html.desk label.switch{cursor:pointer}
+html.desk .results li button:hover,html.desk .entry .emain:hover,html.desk .mbtn:hover,html.desk .item:hover{background:var(--tint)}
+html.desk .chip:hover,html.desk .mchip:hover{outline:2px solid var(--line)}
+html.desk .btn:hover{filter:brightness(1.06)}
+html.desk .kbd{display:inline}
+.kbd{display:none;font-size:12px;color:var(--mute)}
 .wcard{background:var(--card);border-radius:22px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
 .wtitle{font:600 19px Outfit,sans-serif}
 .wbar{height:10px;border-radius:5px;background:var(--tint);overflow:hidden}
@@ -234,7 +296,8 @@ body.syncbar{padding-top:44px}
 .streak h2{font-size:19px}
 
 #tabs{position:fixed;left:0;right:0;bottom:0;background:var(--card);z-index:10;padding:8px 8px calc(8px + env(safe-area-inset-bottom));display:flex;justify-content:center}
-#tabs div{display:flex;width:100%;max-width:520px}
+#tabs .tbtns{display:flex;width:100%;max-width:520px}
+.sbrand,.sver{display:none}
 #tabs button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;font-weight:500;color:var(--mute)}
 #tabs button span{width:56px;height:30px;border-radius:15px;display:flex;align-items:center;justify-content:center}
 #tabs button[aria-current=page]{color:var(--link);font-weight:700}
@@ -287,17 +350,9 @@ details summary{cursor:pointer;font-weight:600;padding:10px 0}
     <div><h1 id="dayTitle">Today</h1><div class="mute" id="daySub"></div></div>
     <button class="round" id="nextDay" aria-label="Next day">›</button>
   </div>
-  <div>
-    <div class="row" style="justify-content:space-between;align-items:baseline">
-      <div style="font:600 24px Outfit,sans-serif"><span id="kcalBig">0</span> <span class="mute" id="kcalOf"></span></div>
-      <b style="font-size:14px" id="kcalLeft"></b>
-    </div>
-    <div class="bar" aria-hidden="true"><div id="segP" style="background:var(--peach)"></div><div id="segC" style="background:var(--lemon)"></div><div id="segF" style="background:var(--leaf)"></div></div>
-    <div class="legend"><span><i style="background:var(--peach)"></i><em id="lgP" style="font-style:normal"></em></span><span><i style="background:var(--lemon)"></i><em id="lgC" style="font-style:normal"></em></span><span><i style="background:var(--leaf)"></i><em id="lgF" style="font-style:normal"></em></span></div>
-  </div>
-  <div id="weekBanner" class="wkban" hidden></div>
+  <div class="tcol tleft">
   <form id="find" class="row">
-    <input id="q" type="search" placeholder="Search foods to add" aria-label="Search foods">
+    <input id="q" type="search" placeholder="Search foods to add" aria-label="Search foods" aria-keyshortcuts="/">
     <button type="button" id="mic" class="btn alt" style="width:48px;padding:0;flex:none" aria-label="Say a food" title="Say a food" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="display:block;margin:auto"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
     <button type="button" id="scan" class="btn" style="width:48px;padding:0;flex:none" aria-label="Scan a barcode" title="Scan a barcode"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true" style="display:block;margin:auto"><path d="M2 5h2v14H2zM6 5h1v14H6zM9 5h2v14H9zM13 5h1v14h-1zM16 5h2v14h-2zM20 5h2v14h-2z"/></svg></button>
   </form>
@@ -315,9 +370,24 @@ details summary{cursor:pointer;font-weight:600;padding:10px 0}
   </div>
   <ul id="results" class="results"></ul>
   <div id="chips" class="chips" aria-label="Recent foods"></div>
+  <p class="kbd">Shortcuts: / search · ← → change day · N quick add</p>
+  </div>
+  <div class="tcol tmid">
   <div class="row" style="justify-content:space-between"><b style="font-size:14px">Meals today</b><span class="mute">Tap to show or hide</span></div>
   <div id="mealChips" class="mchips" role="group" aria-label="Show or hide meals"></div>
   <div id="meals" class="stack" style="gap:14px"></div>
+  </div>
+  <div class="tcol tright">
+  <div class="tsum">
+    <div class="row" style="justify-content:space-between;align-items:baseline">
+      <div style="font:600 24px Outfit,sans-serif"><span id="kcalBig">0</span> <span class="mute" id="kcalOf"></span></div>
+      <b style="font-size:14px" id="kcalLeft"></b>
+    </div>
+    <div class="bar" aria-hidden="true"><div id="segP" style="background:var(--peach)"></div><div id="segC" style="background:var(--lemon)"></div><div id="segF" style="background:var(--leaf)"></div></div>
+    <div class="legend"><span><i style="background:var(--peach)"></i><em id="lgP" style="font-style:normal"></em></span><span><i style="background:var(--lemon)"></i><em id="lgC" style="font-style:normal"></em></span><span><i style="background:var(--leaf)"></i><em id="lgF" style="font-style:normal"></em></span></div>
+    <div class="tmac" id="tMac"></div>
+  </div>
+  <div id="weekBanner" class="wkban" hidden></div>
   <section class="wcard" aria-label="Water">
     <div class="row" style="justify-content:space-between;align-items:baseline"><b class="wtitle">Water</b><span class="msum" id="wSum"></span></div>
     <div class="wbar" aria-hidden="true"><i id="wFill"></i></div>
@@ -326,6 +396,7 @@ details summary{cursor:pointer;font-weight:600;padding:10px 0}
   <details id="nutCard" class="ncard"><summary><span class="ntop"><b>Vitamins and minerals</b><span class="msum" id="nutSum"></span></span><span class="nchev" aria-hidden="true"></span></summary><div id="nutBody" class="stack" style="gap:14px;padding-bottom:12px"></div></details>
   <details id="noteCard" class="ncard"><summary><span class="ntop"><b>Note for the day</b><span class="msum" id="noteSum">How you felt, training, anything unusual</span></span><span class="nchev" aria-hidden="true"></span></summary>
     <textarea id="dayNote" rows="4" placeholder="For example: slept badly, leg day, ate out" aria-label="Note for the day" style="width:100%;margin-bottom:14px"></textarea></details>
+  </div>
   <p class="ver" data-ver></p>
 </section>
 
@@ -413,6 +484,11 @@ details summary{cursor:pointer;font-weight:600;padding:10px 0}
     <p class="mute" style="margin:0">Pick one to use all year. This turns off Match the season.</p>
     <div class="themes" id="thList"></div>
   </section>
+  <section class="card">
+    <h2 style="font-size:19px">Layout</h2>
+    <div class="seg" role="group" aria-label="Layout"><button type="button" data-lay="auto">Auto</button><button type="button" data-lay="desktop">Desktop</button><button type="button" data-lay="phone">Phone</button></div>
+    <p class="mute" style="margin:0" id="layTxt"></p>
+  </section>
   <section class="card"><label class="switch">Falling snow (Christmas and Snowy)<input type="checkbox" id="thSnow"><span class="tog" aria-hidden="true"></span></label>
     <p class="mute" style="margin:0">Turned off automatically if your phone is set to reduce motion.</p></section>
 </section>
@@ -466,7 +542,7 @@ details summary{cursor:pointer;font-weight:600;padding:10px 0}
 </div>
 </div>
 
-<nav id="tabs" hidden aria-label="Main"><div></div></nav>
+<nav id="tabs" hidden aria-label="Main"><div class="sbrand"><img src="icon.svg" alt="" width="34" height="34">Brimly</div><div class="tbtns"></div><p class="ver sver" data-ver></p></nav>
 
 <!-- SHEETS -->
 <div class="sheet" id="parseSheet" hidden><div class="panel" role="dialog" aria-modal="true" aria-labelledby="pTitle">
@@ -516,8 +592,8 @@ details summary{cursor:pointer;font-weight:600;padding:10px 0}
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script src="config.js"></script>
 <script>
-const APP_VERSION = "2026.12.19-7";
-const APP_VERSION_NOTE = "Listening indicator, smart calorie target, week in review, log a whole meal";
+const APP_VERSION = "2026.12.19-8";
+const APP_VERSION_NOTE = "Desktop layout, zoom lock on phones";
 document.querySelectorAll("[data-ver]").forEach(p => p.textContent = `Brimly version ${APP_VERSION}`);
 async function checkUpdate() {
   try {
@@ -576,6 +652,28 @@ document.getElementById("thSnow").onchange = e => { saveThemePrefs({ ...themePre
 document.getElementById("thDecX").onclick = () => { saveThemePrefs({ ...themePrefs(), dec: "christmas" }); renderTheme(); };
 document.getElementById("thDecS").onclick = () => { saveThemePrefs({ ...themePrefs(), dec: "snowy" }); renderTheme(); };
 applyTheme();
+
+function applyLayout() {
+  const L = brimlyLayout();
+  document.documentElement.classList.toggle("desk", L.desk); brimlyZoom(L.desk);
+  document.querySelectorAll("[data-lay]").forEach(b => b.setAttribute("aria-pressed", b.dataset.lay === L.pref));
+  const t = document.getElementById("layTxt");
+  if (t) t.textContent = L.pref === "auto" ? `Auto: desktop layout on wide windows, app layout on phones. Now: ${L.desk ? "desktop" : "app"} layout.` : L.pref === "desktop" ? "Always the desktop layout on this device." : "Always the app layout on this device.";
+}
+document.querySelectorAll("[data-lay]").forEach(b => b.onclick = () => { try { localStorage.setItem("brimly.layout", b.dataset.lay); } catch {} applyLayout(); });
+let layTimer; addEventListener("resize", () => { clearTimeout(layTimer); layTimer = setTimeout(applyLayout, 150); });
+applyLayout();
+// Keyboard shortcuts (desktop): "/" search, ← → change day, N quick add
+document.addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "") || [...document.querySelectorAll(".sheet")].some(x => !x.hidden);
+  if (typing || document.getElementById("appView").hidden) return;
+  const onToday = !document.getElementById("s-today").hidden;
+  if (e.key === "/") { e.preventDefault(); if (!onToday) show("today"); document.getElementById("q").focus(); }
+  else if (onToday && e.key === "ArrowLeft") document.getElementById("prevDay").click();
+  else if (onToday && e.key === "ArrowRight") document.getElementById("nextDay").click();
+  else if (onToday && (e.key === "n" || e.key === "N")) document.getElementById("manualAdd").click();
+});
 
 document.getElementById("updBar").onclick = () => location.replace(location.pathname + "?v=" + Date.now());
 addEventListener("load", () => setTimeout(checkUpdate, 1500));
@@ -969,7 +1067,7 @@ const loadAll = () => Promise.all([loadTargets(), loadEntries(), loadRecent(), l
 
 /* ---------- navigation ---------- */
 const TABS = [["today", "Today", "home"], ["foods", "My foods", "food"], ["progress", "Progress", "prog"], ["menu", "Menu", "menu"]];
-$("tabs").firstChild.append(...TABS.map(([id, label, i]) => h("button", { "data-tab": id, onclick: () => show(id) }, h("span", {}, ic(ICON[i])), label)));
+$("tabs").querySelector(".tbtns").append(...TABS.map(([id, label, i]) => h("button", { "data-tab": id, onclick: () => show(id) }, h("span", {}, ic(ICON[i])), label)));
 function show(id) {
   S.tab = id;
   document.querySelectorAll("[data-screen]").forEach(s => s.hidden = s.id !== "s-" + id);
@@ -1204,6 +1302,7 @@ function renderToday() {
   $("kcalLeft").textContent = left >= 0 ? `${fmt(left)} left` : `${fmt(-left)} over`;
   const mk = p * 4 + c * 4 + f * 9, scale = mk > 0 ? Math.min(1, cal / t.calories) * 100 / mk : 0;
   $("segP").style.width = p * 4 * scale + "%"; $("segC").style.width = c * 4 * scale + "%"; $("segF").style.width = f * 9 * scale + "%";
+  $("tMac").replaceChildren(...[["Protein", p, t.protein, "mp"], ["Carbs", c, t.carbs, "mc"], ["Fat", f, t.fat, "mf"]].map(([l, v, tg, k]) => { const r = nutRow(l, v, tg, "g", false); r.classList.add(k); return r; }));
   $("lgP").textContent = `Protein ${fmt(p)} g`; $("lgC").textContent = `Carbs ${fmt(c)} g`; $("lgF").textContent = `Fat ${fmt(f)} g`;
   renderAdding(); renderNutrients(); if (typeof renderWeekBanner === "function") renderWeekBanner();
   const shown = MEALS.filter(m => S.meals.includes(m) || e.some(x => mealOf(x) === m));
