@@ -85,6 +85,21 @@ label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
 .chip.fav::before{content:"★ ";color:var(--lemon)}
 .ver{text-align:center;font-size:12px;color:var(--mute);margin:4px 0 0;opacity:.8}
 #updBar{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;background:var(--ink);color:#fff;border-radius:16px;padding:14px 16px;font:600 15px Outfit,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.ncard{background:#fff;border-radius:22px;padding:0 16px}
+.ncard summary{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px 0;list-style:none}
+.ncard summary::-webkit-details-marker{display:none}
+.ntop{display:flex;flex-direction:column;gap:3px;font:600 19px Outfit,sans-serif}
+.ntop .msum{font:400 13px Outfit,sans-serif}
+.nchev{width:10px;height:10px;border-right:2.5px solid var(--ink);border-bottom:2.5px solid var(--ink);transform:rotate(45deg);margin:0 6px 4px 0;transition:transform .15s}
+.ncard[open] .nchev{transform:rotate(225deg);margin-bottom:-4px}
+.nrow{display:grid;grid-template-columns:1fr auto;gap:4px 10px;font-size:14px}
+.nrow .nb{grid-column:1/-1;height:8px;border-radius:4px;background:var(--tint);overflow:hidden}
+.nrow .nb i{display:block;height:100%;border-radius:4px;background:var(--green)}
+.nrow.over .nb i{background:var(--peach)}
+.nrow.lim .nb i{background:var(--lemon)}
+.nrow .nv{color:var(--mute);white-space:nowrap}
+.nhead{font:600 14px Outfit,sans-serif;color:var(--mute);margin:4px 0 -4px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .mchips{display:flex;flex-wrap:wrap;gap:8px}
 .mchip{height:36px;padding:0 14px;border-radius:18px;background:#fff;color:var(--mute);font-weight:500;font-size:14px;border:2px solid transparent}
 .mchip[aria-pressed=true]{background:var(--tint);color:var(--green);font-weight:700;border-color:var(--green)}
@@ -197,7 +212,7 @@ details summary{cursor:pointer;font-weight:600;padding:10px 0}
     <li><b>Macros</b><span>Calories, protein, carbs and fat</span></li>
     <li><b>Scan</b><span>Barcodes and a big food database</span></li>
     <li><b>Progress</b><span>Weight trend and streaks</span></li>
-    <li><b>Soon</b><span>Hydration, vitamins and lifting</span></li>
+    <li><b>Nutrients</b><span>Vitamins, minerals, fiber and sodium</span></li>
   </ul>
   <p class="mute" style="text-align:center;margin:0">Your data is private to your account.</p>
   <p class="ver" data-ver></p>
@@ -240,6 +255,7 @@ details summary{cursor:pointer;font-weight:600;padding:10px 0}
   <div class="row" style="justify-content:space-between"><b style="font-size:14px">Meals today</b><span class="mute">Tap to show or hide</span></div>
   <div id="mealChips" class="mchips" role="group" aria-label="Show or hide meals"></div>
   <div id="meals" class="stack" style="gap:14px"></div>
+  <details id="nutCard" class="ncard"><summary><span class="ntop"><b>Vitamins and minerals</b><span class="msum" id="nutSum"></span></span><span class="nchev" aria-hidden="true"></span></summary><div id="nutBody" class="stack" style="gap:14px;padding-bottom:12px"></div></details>
   <p class="ver" data-ver></p>
 </section>
 
@@ -270,6 +286,10 @@ details summary{cursor:pointer;font-weight:600;padding:10px 0}
     <h2 style="font-size:19px">Average per logged day</h2>
     <div id="macroRows" class="stack" style="gap:12px"></div>
     <div><div class="mute" id="hitTxt" style="margin-bottom:6px"></div><div class="dots" id="dots" role="img" aria-label="Protein target by day"></div></div>
+  </section>
+  <section class="card" aria-label="Vitamins and minerals">
+    <div class="row" style="justify-content:space-between;align-items:baseline"><h2 style="font-size:19px">Vitamins and minerals</h2><span class="mute" id="pnCov"></span></div>
+    <div id="pnRows" class="stack" style="gap:12px"></div>
   </section>
   <section class="card" aria-label="Weight trend">
     <div class="row" style="justify-content:space-between;align-items:baseline"><h2 style="font-size:19px">Weight trend</h2><span class="mute" id="trend"></span></div>
@@ -310,6 +330,13 @@ details summary{cursor:pointer;font-weight:600;padding:10px 0}
     </div>
     <button class="btn">Save targets</button>
   </form>
+  <section class="card">
+    <label>Vitamin and mineral targets<select id="tBasis">
+      <option value="dv">Nutrition label Daily Values</option>
+      <option value="m">Men 19 to 50 (recommended amounts)</option>
+      <option value="f">Women 19 to 50 (recommended amounts)</option></select></label>
+    <p class="mute" style="margin:0">Daily Values are what the % on food labels uses. The men's and women's options use the National Academies' recommended daily amounts, which fit you more closely (for example, iron is 8 mg for men and 18 mg for women). Sodium, saturated fat, added sugars and cholesterol are limits to stay under.</p>
+  </section>
   <details class="card">
     <summary>Estimate my calories (TDEE)</summary>
     <form id="xForm" class="stack">
@@ -351,6 +378,7 @@ details summary{cursor:pointer;font-weight:600;padding:10px 0}
   <label>Barcode (optional)<input id="fBarcode" inputmode="numeric"></label>
   <p class="mute" style="margin:0" id="fHint">Enter the numbers for one serving.</p>
   <div class="grid4"><label>Calories<input id="fCal" type="number" min="0" step="any" inputmode="decimal" required></label><label>Protein g<input id="fP" type="number" min="0" step="any" inputmode="decimal"></label><label>Carbs g<input id="fC" type="number" min="0" step="any" inputmode="decimal"></label><label>Fat g<input id="fF" type="number" min="0" step="any" inputmode="decimal"></label></div>
+  <details id="fMore"><summary>More from the label (optional)</summary><div class="grid3" id="fMicro"></div></details>
   <div class="row"><button class="btn" style="flex:1" id="fSave">Save food</button><button type="button" class="btn alt" style="flex:1" data-close="foodSheet">Cancel</button></div>
   <button type="button" class="btn danger" id="fDelete" hidden>Delete food</button>
 </form></div>
@@ -382,8 +410,8 @@ details summary{cursor:pointer;font-weight:600;padding:10px 0}
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script src="config.js"></script>
 <script>
-const APP_VERSION = "2026.12.19-2";
-const APP_VERSION_NOTE = "Shorter search list, per-serving numbers, version check";
+const APP_VERSION = "2026.12.19-3";
+const APP_VERSION_NOTE = "Vitamins and minerals";
 document.querySelectorAll("[data-ver]").forEach(p => p.textContent = `Brimly version ${APP_VERSION}`);
 async function checkUpdate() {
   try {
@@ -438,6 +466,40 @@ function mealFor(list) {
   const pick = hr < 6 ? "Late Night Snack" : hr < 9 ? "Breakfast" : hr < 11 ? "AM Snack" : hr < 14 ? "Lunch" : hr < 17 ? "PM Snack" : hr < 21 ? "Dinner" : "Late Night Snack";
   return list.includes(pick) ? pick : (list[0] || "Breakfast");
 }
+/* Vitamins and minerals. Targets: FDA Daily Values (label %DV) or National Academies RDA/AI for adults 19 to 50. */
+const NUTS = [
+  ["fiber", "Fiber", "g", { dv: 28, m: 38, f: 25 }], ["potassium", "Potassium", "mg", { dv: 4700, m: 3400, f: 2600 }],
+  ["calcium", "Calcium", "mg", { dv: 1300, m: 1000, f: 1000 }], ["iron", "Iron", "mg", { dv: 18, m: 8, f: 18 }],
+  ["magnesium", "Magnesium", "mg", { dv: 420, m: 420, f: 320 }], ["zinc", "Zinc", "mg", { dv: 11, m: 11, f: 8 }],
+  ["vit_a", "Vitamin A", "mcg", { dv: 900, m: 900, f: 700 }], ["vit_c", "Vitamin C", "mg", { dv: 90, m: 90, f: 75 }],
+  ["vit_d", "Vitamin D", "mcg", { dv: 20, m: 15, f: 15 }], ["vit_e", "Vitamin E", "mg", { dv: 15, m: 15, f: 15 }],
+  ["vit_k", "Vitamin K", "mcg", { dv: 120, m: 120, f: 90 }], ["b6", "Vitamin B6", "mg", { dv: 1.7, m: 1.3, f: 1.3 }],
+  ["b12", "Vitamin B12", "mcg", { dv: 2.4, m: 2.4, f: 2.4 }], ["folate", "Folate", "mcg", { dv: 400, m: 400, f: 400 }],
+];
+const LIMITS = [["sodium", "Sodium", "mg", 2300], ["sat_fat", "Saturated fat", "g", 20], ["added_sugar", "Added sugars", "g", 50], ["chol", "Cholesterol", "mg", 300]];
+const OFF_MICRO = { fiber: ["fiber_100g", 1], added_sugar: ["added-sugars_100g", 1], sodium: ["sodium_100g", 1000], sat_fat: ["saturated-fat_100g", 1], chol: ["cholesterol_100g", 1000],
+  potassium: ["potassium_100g", 1000], calcium: ["calcium_100g", 1000], iron: ["iron_100g", 1000], magnesium: ["magnesium_100g", 1000], zinc: ["zinc_100g", 1000],
+  vit_a: ["vitamin-a_100g", 1e6], vit_c: ["vitamin-c_100g", 1000], vit_d: ["vitamin-d_100g", 1e6], vit_e: ["vitamin-e_100g", 1000], vit_k: ["vitamin-k_100g", 1e6],
+  b6: ["vitamin-b6_100g", 1000], b12: ["vitamin-b12_100g", 1e6], folate: ["folates_100g", 1e6] };
+const offMicro = n => { const o = {}; for (const [k, [f, x]] of Object.entries(OFF_MICRO)) { const v = Number(n?.[f]); if (n?.[f] !== undefined && n[f] !== "" && Number.isFinite(v)) o[k] = Math.round(v * x * 100) / 100; } return Object.keys(o).length ? o : null; };
+const LABEL_MICRO = [["sat_fat", "Sat. fat g"], ["chol", "Cholesterol mg"], ["sodium", "Sodium mg"], ["fiber", "Fiber g"], ["added_sugar", "Added sugars g"], ["vit_d", "Vitamin D mcg"], ["calcium", "Calcium mg"], ["iron", "Iron mg"], ["potassium", "Potassium mg"]];
+const hasMicro = m => m && typeof m === "object" && Object.keys(m).length > 0;
+const scaleMicro = (m, k) => hasMicro(m) && Number.isFinite(k) ? Object.fromEntries(Object.entries(m).map(([a, v]) => [a, Math.round(Number(v) * k * 100) / 100])) : null;
+function addMicros(rows) { const t = {}; rows.forEach(r => hasMicro(r.micros) && Object.entries(r.micros).forEach(([k, v]) => t[k] = (t[k] || 0) + num(v))); return t; }
+let BASIS = "dv"; try { BASIS = localStorage.getItem("brimly.basis") || "dv"; } catch {}
+const nutTarget = n => n[3][BASIS] ?? n[3].dv;
+const nfmt = v => v >= 100 ? fmt(Math.round(v)) : v >= 10 ? String(Math.round(v)) : String(Math.round(v * 10) / 10);
+// Saving: if the database hasn't had setup5.sql yet, save without nutrients instead of failing.
+const strip = x => Array.isArray(x) ? x.map(strip) : (({ micros, ...r }) => r)(x);
+let warnedMicro = false;
+async function tryMicro(make, rows) {
+  let r = await make(rows);
+  if (r.error && /micros/i.test(r.error.message || "")) {
+    r = await make(strip(rows));
+    if (!r.error && !warnedMicro) { warnedMicro = true; setTimeout(() => say("Saved, but without vitamins and minerals. Run setup5.sql in Supabase to keep them."), 50); }
+  }
+  return r;
+}
 const cleanMeals = a => Array.isArray(a) ? MEALS.filter(m => a.includes(m)) : null;
 let savedMeals = null;
 try { savedMeals = cleanMeals(JSON.parse(localStorage.getItem("brimly.meals"))); } catch {}
@@ -454,7 +516,7 @@ function say(t = "") {
 }
 function fail(what, error) {
   const m = error?.message || String(error);
-  if (/schema cache|does not exist|column|check constraint/i.test(m)) say(`${what}. The database needs an update: run setup2.sql and setup3.sql in Supabase, then reload.`);
+  if (/schema cache|does not exist|column|check constraint/i.test(m)) say(`${what}. The database needs an update: run the setup SQL files (setup2 to setup5) in Supabase, then reload.`);
   else say(`${what}: ${m}`);
 }
 
@@ -473,8 +535,10 @@ async function loadEntries() {
 async function loadRecent() {
   const out = [];
   for (let i = 0; i < 4; i++) {
-    const { data, error } = await db.from("entries").select("name,meal,calories,protein,carbs,fat,eaten_on,created_at")
+    let cols = S.noMicroCol ? "name,meal,calories,protein,carbs,fat,eaten_on,created_at" : "name,meal,calories,protein,carbs,fat,micros,eaten_on,created_at";
+    let { data, error } = await db.from("entries").select(cols)
       .gte("eaten_on", addDays(todayStr(), -60)).order("created_at", { ascending: false }).range(i * 1000, i * 1000 + 999);
+    if (error && !S.noMicroCol && /micros/i.test(error.message || "")) { S.noMicroCol = true; i--; continue; }
     if (error) return;
     out.push(...data); if (data.length < 1000) break;
   }
@@ -487,6 +551,7 @@ async function loadTargets() {
   const { data, error } = await db.from("profiles").select("*");
   if (error) return fail("Couldn’t load targets", error);
   if (Array.isArray(data[0]?.favorites)) { FAVS = data[0].favorites; try { localStorage.setItem("brimly.favs", JSON.stringify(FAVS)); } catch {} renderChips(); }
+  if (["dv", "m", "f"].includes(data[0]?.micro_basis)) { BASIS = data[0].micro_basis; try { localStorage.setItem("brimly.basis", BASIS); } catch {} }
   const pm = cleanMeals(data[0]?.meals); if (pm && pm.length) { S.meals = pm; try { localStorage.setItem("brimly.meals", JSON.stringify(pm)); } catch {} }
   if (data[0]) S.targets = { calories: num(data[0].calories), protein: num(data[0].protein), carbs: num(data[0].carbs), fat: num(data[0].fat) };
   renderToday(); renderProgress();
@@ -525,18 +590,18 @@ const usdaToFood = f => {
   return {
     id: f.id, type: f.type,
     name: f.brand ? `${f.name} (${f.brand})` : f.name, unit: "g", denom: 100, per: f.per100, tag: f.type === "OFF" ? "Store item" : f.brand ? "" : "Generic",
-    portions: sv ? [{ label: "serving", note: sv.household || "", grams: sv.size }] : [],
+    portions: sv ? [{ label: "serving", note: sv.household || "", grams: sv.size }] : [], micro: hasMicro(f.micro) ? f.micro : null,
     sub: sv ? servingLine(sv.household, f.per100, sv.size / 100) : "Pick medium, cup, slice and more"
   };
 };
 const customToFood = c => ({
-  name: c.name, unit: "serving", denom: 1, serving: c.serving || "1 serving", amount: 1, tag: "My food", barcode: c.barcode,
+  name: c.name, unit: "serving", denom: 1, serving: c.serving || "1 serving", amount: 1, tag: "My food", barcode: c.barcode, micro: hasMicro(c.micros) ? c.micros : null,
   per: { calories: num(c.calories), protein: num(c.protein), carbs: num(c.carbs), fat: num(c.fat) },
   sub: servingLine(c.serving, { calories: num(c.calories), protein: num(c.protein), carbs: num(c.carbs), fat: num(c.fat) }, 1)
 });
 const ingTotals = ings => ({ calories: sum(ings, "calories"), protein: sum(ings, "protein"), carbs: sum(ings, "carbs"), fat: sum(ings, "fat") });
 function recipePer(r) { const t = ingTotals(r.ingredients || []), s = num(r.servings) || 1; return { calories: r1(t.calories / s), protein: r1(t.protein / s), carbs: r1(t.carbs / s), fat: r1(t.fat / s) }; }
-const recipeToFood = r => { const p = recipePer(r); return { name: r.name, unit: "serving", denom: 1, serving: "1 serving", amount: 1, tag: "Recipe", per: p, sub: servingLine("1 serving", p, 1) }; };
+const recipeToFood = r => { const p = recipePer(r), mt = addMicros(r.ingredients || []); return { name: r.name, unit: "serving", denom: 1, serving: "1 serving", amount: 1, tag: "Recipe", per: p, micro: hasMicro(mt) ? scaleMicro(mt, 1 / (num(r.servings) || 1)) : null, sub: servingLine("1 serving", p, 1) }; };
 
 /* ---------- search (shared by Today and the recipe builder) ---------- */
 function renderResults(list, items, onPick, limit = 5, tail = null) {
@@ -656,6 +721,7 @@ $("entryForm").onsubmit = async ev => {
   let name = $("eName").value.trim();
   if (!name) { if (E.meal != null && num($("eCal").value) > 0) name = "Quick add"; else return say("Enter a name."); }
   const a = num($("eAmt").value);
+  const micros = currentMicros();
   if (E.food) {
     const u = E.units[+$("eUnit").value];
     if (u.g) name = `${name}, ${a} g`;
@@ -664,13 +730,20 @@ $("entryForm").onsubmit = async ev => {
   }
   const row = { name, calories: num($("eCal").value), protein: num($("eP").value), carbs: num($("eC").value), fat: num($("eF").value) };
   if (E.meal != null) row.meal = $("eMeal").value;
+  if (micros) row.micros = micros;
   $("eSave").disabled = true;
   try { if (await E.onSave(row)) closeSheet("entrySheet"); } finally { $("eSave").disabled = false; }
 };
+function currentMicros() {
+  if (E?.food) { const u = E.units?.[+$("eUnit").value], a = num($("eAmt").value); return u && a > 0 ? scaleMicro(E.food.micro, a * u.grams / E.food.denom) : null; }
+  const m = E?.macros; if (!hasMicro(m?.micros)) return null;
+  const old = num(m.calories), now = num($("eCal").value);
+  return old > 0 ? scaleMicro(m.micros, now / old) : m.micros;
+}
 $("eDelete").onclick = async () => { if (E?.onDelete && await E.onDelete()) closeSheet("entrySheet"); };
 
 async function addToLog(row) {
-  const { error } = await db.from("entries").insert({ ...row, eaten_on: S.day });
+  const { error } = await tryMicro(r => db.from("entries").insert(r), { ...row, eaten_on: S.day });
   if (error) { fail("Not saved", error); return false; }
   await Promise.all([loadEntries(), loadRecent()]);
   S.open.delete(row.meal); renderToday(); todaySearch.clear(); S.meal = row.meal; renderAdding(); setTimeout(() => say(`Added to ${row.meal}.`), 0);
@@ -689,13 +762,13 @@ function saveFavs() {
 $("eFav").onclick = () => {
   const name = $("eName").value.trim() || E?.name; if (!name) return say("Enter a name first.");
   if (isFav(name)) { FAVS = FAVS.filter(f => f.name !== name); say(`Removed ${name} from favorites.`); }
-  else { FAVS = [{ name, calories: num($("eCal").value), protein: num($("eP").value), carbs: num($("eC").value), fat: num($("eF").value) }, ...FAVS].slice(0, 20); say(`★ ${name} is a favorite. It stays at the front of your quick picks.`); }
+  else { const mi = currentMicros(); FAVS = [{ name, calories: num($("eCal").value), protein: num($("eP").value), carbs: num($("eC").value), fat: num($("eF").value), ...(mi ? { micros: mi } : {}) }, ...FAVS].slice(0, 20); say(`★ ${name} is a favorite. It stays at the front of your quick picks.`); }
   saveFavs(); favLabel();
 };
 const pickFood = f => openEntry({ title: "Add food", meal: S.meal, name: f.name, food: f, onSave: addToLog });
 const editEntry = e => openEntry({
   title: "Edit entry", meal: mealOf(e), name: e.name, macros: e, saveLabel: "Save changes", deleteLabel: "Delete entry", favable: true,
-  onSave: async row => { const { error } = await db.from("entries").update(row).eq("id", e.id); if (error) { fail("Not saved", error); return false; } await Promise.all([loadEntries(), loadRecent()]); return true; },
+  onSave: async row => { const { error } = await tryMicro(r => db.from("entries").update(r).eq("id", e.id), row); if (error) { fail("Not saved", error); return false; } await Promise.all([loadEntries(), loadRecent()]); return true; },
   onDelete: async () => { const { error } = await db.from("entries").delete().eq("id", e.id); if (error) { fail("Couldn’t delete", error); return false; } await Promise.all([loadEntries(), loadRecent()]); return true; }
 });
 
@@ -717,7 +790,7 @@ function renderToday() {
   const mk = p * 4 + c * 4 + f * 9, scale = mk > 0 ? Math.min(1, cal / t.calories) * 100 / mk : 0;
   $("segP").style.width = p * 4 * scale + "%"; $("segC").style.width = c * 4 * scale + "%"; $("segF").style.width = f * 9 * scale + "%";
   $("lgP").textContent = `Protein ${fmt(p)} g`; $("lgC").textContent = `Carbs ${fmt(c)} g`; $("lgF").textContent = `Fat ${fmt(f)} g`;
-  renderAdding();
+  renderAdding(); renderNutrients();
   const shown = MEALS.filter(m => S.meals.includes(m) || e.some(x => mealOf(x) === m));
   $("mealChips").replaceChildren(...MEALS.map(m => h("button", { type: "button", class: "mchip", "aria-pressed": shown.includes(m), onclick: () => toggleMeal(m) }, m)));
   $("meals").replaceChildren(...shown.map(m => {
@@ -736,6 +809,24 @@ function renderToday() {
       h("button", { type: "button", class: "plus", "aria-label": `Add to ${m}`, onclick: goAdd }, ic(ICON.plus))));
     return h("section", { class: "mcard", "aria-label": m }, head, ...(open ? rows.map(entryRow) : []));
   }));
+}
+function nutRow(label, val, target, unit, limit) {
+  const pct = target > 0 ? val / target * 100 : 0;
+  return h("div", { class: "nrow" + (limit ? (pct > 100 ? " over" : " lim") : "") },
+    h("span", {}, label), h("span", { class: "nv" }, `${nfmt(val)} / ${nfmt(target)} ${unit} · ${Math.round(pct)}%`),
+    h("span", { class: "nb" }, h("i", { style: `width:${Math.min(100, pct)}%` })));
+}
+function renderNutrients() {
+  const e = S.entries, withData = e.filter(x => hasMicro(x.micros)), t = addMicros(e);
+  const fib = NUTS[0], sod = LIMITS[0];
+  $("nutSum").textContent = !e.length ? "Log food to see them"
+    : !withData.length ? "No nutrient data yet for today’s items"
+    : `Fiber ${nfmt(t.fiber || 0)}/${nutTarget(fib)} g · Sodium ${fmt(Math.round(t.sodium || 0))}/${fmt(sod[3])} mg`;
+  if (!withData.length) return $("nutBody").replaceChildren(h("p", { class: "mute", style: "margin:0" }, "Foods from the database bring vitamins and minerals with them. Quick adds and items logged before this update don’t have them."));
+  $("nutBody").replaceChildren(
+    h("p", { class: "mute", style: "margin:0" }, withData.length === e.length ? `From all ${e.length} items.` : `From ${withData.length} of ${e.length} items. The rest have no nutrient data (for example quick adds), so real totals may be higher.`),
+    h("div", { class: "nhead" }, "Get enough"), ...NUTS.map(n => nutRow(n[1], t[n[0]] || 0, nutTarget(n), n[2], false)),
+    h("div", { class: "nhead" }, "Keep under"), ...LIMITS.map(n => nutRow(n[1], t[n[0]] || 0, n[3], n[2], true)));
 }
 function toggleMeal(m) {
   if (S.meals.includes(m)) {
@@ -789,8 +880,8 @@ async function copyYesterday(m) {
   const { data, error } = await db.from("entries").select("*").eq("eaten_on", addDays(S.day, -1)).in("meal", m === "PM Snack" ? ["PM Snack", "Snacks"] : [m]);
   if (error) return fail("Couldn’t copy", error);
   if (!data.length) return say(`Nothing was logged for ${m.toLowerCase()} the day before.`);
-  const rows = data.map(x => ({ name: x.name, meal: m, calories: x.calories, protein: x.protein, carbs: x.carbs, fat: x.fat, eaten_on: S.day }));
-  const r = await db.from("entries").insert(rows);
+  const rows = data.map(x => ({ name: x.name, meal: m, calories: x.calories, protein: x.protein, carbs: x.carbs, fat: x.fat, eaten_on: S.day, ...(x.micros ? { micros: x.micros } : {}) }));
+  const r = await tryMicro(rs => db.from("entries").insert(rs), rows);
   if (r.error) return fail("Not saved", r.error);
   S.open.delete(m); await Promise.all([loadEntries(), loadRecent()]); say(`Copied ${rows.length} ${rows.length === 1 ? "item" : "items"} to ${m}.`);
 }
@@ -830,7 +921,7 @@ async function lookupBarcode(raw) {
         const sq = Number(p.serving_quantity);
         $("scanner").hidden = true; say(`Found: ${p.product_name}. Check the amount below.`);
         return pickFood(usdaToFood({ name: p.product_name, brand: (p.brands || "").split(",")[0].trim(), serving: sq > 0 ? { size: sq, unit: "g" } : null,
-          per100: { calories: r1(kcal), protein: r1(num(n.proteins_100g)), carbs: r1(num(n.carbohydrates_100g)), fat: r1(num(n.fat_100g)) } }));
+          per100: { calories: r1(kcal), protein: r1(num(n.proteins_100g)), carbs: r1(num(n.carbohydrates_100g)), fat: r1(num(n.fat_100g)) }, micro: offMicro(n) }));
       }
     }
   } catch (e) { console.log("Open Food Facts lookup failed", e); }
@@ -920,13 +1011,16 @@ function renderFoods() {
     h("button", { type: "button", class: "btn soft", style: "height:40px;padding:0 16px;flex:none", onclick: () => openEntry({ title: "Add food", meal: S.meal, name: x.food.name, food: x.food, onSave: addToLog }) }, "Log")))
     : [h("p", { class: "mute", style: "text-align:center;margin:12px 0" }, isF ? "No foods yet. Add one, or save a scanned barcode that isn’t in the databases." : "No recipes yet.")]));
 }
+$("fMicro").replaceChildren(...LABEL_MICRO.map(([k, l]) => h("label", {}, l, h("input", { id: "fm_" + k, type: "number", min: "0", step: "any", inputmode: "decimal" }))));
 let foodThen = null;
 function openFood(c, barcode, o = {}) {
   foodThen = o.thenLog ? "log" : null;
   $("fTitle").textContent = c ? "Edit food" : o.thenLog ? "Add from the label" : "New food";
   $("fHint").textContent = o.thenLog ? "Copy the Nutrition Facts for one serving. It’s saved to My foods, then you pick how much you had." : "Enter the numbers for one serving.";
   $("fSave").textContent = o.thenLog ? "Save and log" : "Save food";
-  $("fName").value = c?.name || o.name || ""; $("fServing").value = c?.serving || ""; $("fBarcode").value = c?.barcode || barcode || "";
+  $("fName").value = c?.name || o.name || "";
+  LABEL_MICRO.forEach(([k]) => $("fm_" + k).value = c?.micros?.[k] ?? "");
+  $("fMore").open = hasMicro(c?.micros); $("fServing").value = c?.serving || ""; $("fBarcode").value = c?.barcode || barcode || "";
   $("fCal").value = c?.calories ?? ""; $("fP").value = c?.protein ?? ""; $("fC").value = c?.carbs ?? ""; $("fF").value = c?.fat ?? "";
   $("fDelete").hidden = !c; $("foodForm").dataset.id = c?.id || "";
   openSheet("foodSheet"); $("fName").focus();
@@ -936,8 +1030,10 @@ $("foodForm").onsubmit = async ev => {
   const row = { name: $("fName").value.trim(), serving: $("fServing").value.trim() || null, barcode: $("fBarcode").value.replace(/\D/g, "") || null,
     calories: num($("fCal").value), protein: num($("fP").value), carbs: num($("fC").value), fat: num($("fF").value) };
   if (!row.name) return say("Enter a name.");
+  const mi = Object.fromEntries(LABEL_MICRO.filter(([k]) => $("fm_" + k).value.trim() !== "").map(([k]) => [k, num($("fm_" + k).value)]));
+  row.micros = hasMicro(mi) ? mi : null;
   const id = $("foodForm").dataset.id;
-  const { data, error } = id ? await db.from("foods").update(row).eq("id", id) : await db.from("foods").insert(row).select();
+  const { data, error } = await tryMicro(r => id ? db.from("foods").update(r).eq("id", id) : db.from("foods").insert(r).select(), row);
   if (error) return fail("Not saved", error);
   closeSheet("foodSheet"); await loadFoods(); say("Saved to My foods.");
   const saved = !id && Array.isArray(data) ? data[0] : null;
@@ -953,7 +1049,7 @@ $("fDelete").onclick = async () => {
 /* ---------- recipes ---------- */
 let R = { id: null, ingredients: [] };
 const recipeSearch = makeSearcher($("rQ"), $("rResults"), f => openEntry({ title: "Add ingredient", meal: null, name: f.name, food: f, saveLabel: "Add ingredient", onSave: addIngredient }));
-async function addIngredient(row) { R.ingredients.push({ name: row.name, calories: row.calories, protein: row.protein, carbs: row.carbs, fat: row.fat }); recipeSearch.clear(); renderRecipe(); return true; }
+async function addIngredient(row) { R.ingredients.push({ name: row.name, calories: row.calories, protein: row.protein, carbs: row.carbs, fat: row.fat, ...(row.micros ? { micros: row.micros } : {}) }); recipeSearch.clear(); renderRecipe(); return true; }
 function openRecipe(r) {
   R = { id: r?.id || null, ingredients: (r?.ingredients || []).map(i => ({ ...i })) };
   $("rTitle").textContent = r ? "Edit recipe" : "New recipe";
@@ -1005,11 +1101,24 @@ function dayStatus(cal, target) {
 const GLYPH = { ok: "✓", mid: "~", bad: "!", none: "" };
 function setRange(n) { S.range = n; $("rg7").setAttribute("aria-pressed", n === 7); $("rg30").setAttribute("aria-pressed", n === 30); renderProgress(); }
 $("rg7").onclick = () => setRange(7); $("rg30").onclick = () => setRange(30);
+function renderProgressNutrients(days) {
+  const set = new Set(days), rows = S.recent.filter(r => set.has(r.eaten_on));
+  const logged = [...new Set(rows.map(r => r.eaten_on))];
+  const withData = rows.filter(r => hasMicro(r.micros));
+  if (!withData.length) { $("pnCov").textContent = ""; return $("pnRows").replaceChildren(h("p", { class: "mute", style: "margin:0" }, "Averages appear once you’ve logged foods that carry nutrient data.")); }
+  const t = addMicros(rows), nd = logged.length || 1, avg = k => (t[k] || 0) / nd;
+  $("pnCov").textContent = `${Math.round(withData.length / rows.length * 100)}% of items have data`;
+  const low = NUTS.map(n => ({ n, pct: avg(n[0]) / nutTarget(n) })).sort((a, b) => a.pct - b.pct).slice(0, 4);
+  $("pnRows").replaceChildren(
+    h("div", { class: "nhead" }, `Lowest, daily average over ${nd} logged ${nd === 1 ? "day" : "days"}`), ...low.map(({ n }) => nutRow(n[1], avg(n[0]), nutTarget(n), n[2], false)),
+    h("div", { class: "nhead" }, "Keep under"), ...LIMITS.map(n => nutRow(n[1], avg(n[0]), n[3], n[2], true)));
+}
 function renderProgress() {
   const t = S.targets, today = todayStr(), n = S.range || 7;
   const by = {};
   S.recent.forEach(r => { const o = by[r.eaten_on] || (by[r.eaten_on] = { cal: 0, p: 0, c: 0, f: 0 }); o.cal += num(r.calories); o.p += num(r.protein); o.c += num(r.carbs); o.f += num(r.fat); });
   const days = Array.from({ length: n }, (_, i) => addDays(today, i - (n - 1)));
+  renderProgressNutrients(days);
   const st = days.map(d => d === today ? "today" : dayStatus(by[d]?.cal, t.calories));
   const count = k => st.filter(x => x === k).length;
   $("pvSub").textContent = `Last ${n} days · target ${fmt(t.calories)} kcal`;
@@ -1093,7 +1202,12 @@ $("menuBox").replaceChildren(
   grp("Account", mbtn("save", "Backup and export", { go: () => show("backup") }), mbtn("users", "Invite family and friends", { soon: true }), mbtn("out", "Sign out", { go: () => db.auth.signOut() })));
 
 /* ---------- Targets and TDEE ---------- */
-function fillTargets() { $("tCal").value = S.targets.calories; $("tP").value = S.targets.protein; $("tC").value = S.targets.carbs; $("tF").value = S.targets.fat; $("xOut").hidden = true; }
+$("tBasis").onchange = () => {
+  BASIS = $("tBasis").value; try { localStorage.setItem("brimly.basis", BASIS); } catch {}
+  db.from("profiles").upsert({ user_id: S.uid, micro_basis: BASIS }, { onConflict: "user_id" }).then(r => say(r?.error ? "Saved on this device. Run setup5.sql to sync it." : "Vitamin and mineral targets updated."), () => {});
+  renderToday(); renderProgress();
+};
+function fillTargets() { $("tBasis").value = BASIS; $("tCal").value = S.targets.calories; $("tP").value = S.targets.protein; $("tC").value = S.targets.carbs; $("tF").value = S.targets.fat; $("xOut").hidden = true; }
 $("tForm").onsubmit = async ev => {
   ev.preventDefault();
   const t = { calories: num($("tCal").value), protein: num($("tP").value), carbs: num($("tC").value), fat: num($("tF").value) };
@@ -1154,10 +1268,10 @@ $("bFile").onchange = async () => {
   const pick = (o, ks) => Object.fromEntries(ks.filter(k => o[k] !== undefined).map(k => [k, o[k]]));
   const chunks = (a, n = 400) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
   try {
-    const jobs = [["entries", A("entries").map(r => pick(r, ["eaten_on", "meal", "name", "calories", "protein", "carbs", "fat"]))],
-      ["foods", A("foods").map(r => pick(r, ["name", "serving", "barcode", "calories", "protein", "carbs", "fat"]))],
+    const jobs = [["entries", A("entries").map(r => pick(r, ["eaten_on", "meal", "name", "calories", "protein", "carbs", "fat", "micros"]))],
+      ["foods", A("foods").map(r => pick(r, ["name", "serving", "barcode", "calories", "protein", "carbs", "fat", "micros"]))],
       ["recipes", A("recipes").map(r => pick(r, ["name", "servings", "ingredients"]))]];
-    for (const [t, rows] of jobs) for (const c of chunks(rows)) { const { error } = await db.from(t).insert(c); if (error) throw error; }
+    for (const [t, rows] of jobs) for (const c of chunks(rows)) { const { error } = await tryMicro(x => db.from(t).insert(x), c); if (error) throw error; }
     const w = A("weights").map(r => ({ user_id: S.uid, weighed_on: r.weighed_on, pounds: r.pounds }));
     for (const c of chunks(w)) { const { error } = await db.from("weights").upsert(c, { onConflict: "user_id,weighed_on" }); if (error) throw error; }
     await loadAll(); say("Restore finished.");
