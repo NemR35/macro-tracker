@@ -83,6 +83,8 @@ label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
 
 .results li.miss button{color:var(--green);font-weight:600}
 .chip.fav::before{content:"★ ";color:var(--lemon)}
+.ver{text-align:center;font-size:12px;color:var(--mute);margin:4px 0 0;opacity:.8}
+#updBar{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;background:var(--ink);color:#fff;border-radius:16px;padding:14px 16px;font:600 15px Outfit,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.25)}
 .mchips{display:flex;flex-wrap:wrap;gap:8px}
 .mchip{height:36px;padding:0 14px;border-radius:18px;background:#fff;color:var(--mute);font-weight:500;font-size:14px;border:2px solid transparent}
 .mchip[aria-pressed=true]{background:var(--tint);color:var(--green);font-weight:700;border-color:var(--green)}
@@ -174,6 +176,7 @@ details summary{cursor:pointer;font-weight:600;padding:10px 0}
 </head>
 <body>
 <div class="wrap">
+<button type="button" id="updBar" hidden>A newer version of Brimly is ready. Tap to update.</button>
 <div id="msgbar"><p id="msg" role="status"></p></div>
 
 <section id="authView" class="screen auth">
@@ -197,6 +200,7 @@ details summary{cursor:pointer;font-weight:600;padding:10px 0}
     <li><b>Soon</b><span>Hydration, vitamins and lifting</span></li>
   </ul>
   <p class="mute" style="text-align:center;margin:0">Your data is private to your account.</p>
+  <p class="ver" data-ver></p>
 </section>
 
 <div id="appView" hidden>
@@ -236,6 +240,7 @@ details summary{cursor:pointer;font-weight:600;padding:10px 0}
   <div class="row" style="justify-content:space-between"><b style="font-size:14px">Meals today</b><span class="mute">Tap to show or hide</span></div>
   <div id="mealChips" class="mchips" role="group" aria-label="Show or hide meals"></div>
   <div id="meals" class="stack" style="gap:14px"></div>
+  <p class="ver" data-ver></p>
 </section>
 
 <!-- MY FOODS -->
@@ -290,6 +295,7 @@ details summary{cursor:pointer;font-weight:600;padding:10px 0}
   <h1>Menu</h1>
   <div id="menuBox" class="stack" style="gap:18px"></div>
   <p class="mute" id="who" style="text-align:center"></p>
+  <p class="ver" data-ver></p>
 </section>
 
 <!-- TARGETS -->
@@ -376,6 +382,19 @@ details summary{cursor:pointer;font-weight:600;padding:10px 0}
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script src="config.js"></script>
 <script>
+const APP_VERSION = "2026.12.19-2";
+const APP_VERSION_NOTE = "Shorter search list, per-serving numbers, version check";
+document.querySelectorAll("[data-ver]").forEach(p => p.textContent = `Brimly version ${APP_VERSION}`);
+async function checkUpdate() {
+  try {
+    const r = await fetch(location.pathname + "?check=" + Date.now(), { cache: "no-store" });
+    const live = (await r.text()).match(/APP_VERSION = "([^"]+)"/)?.[1];
+    if (live && live !== APP_VERSION) { $("updBar").hidden = false; $("updBar").textContent = `Version ${live} is ready (you have ${APP_VERSION}). Tap to update.`; }
+  } catch {}
+}
+document.getElementById("updBar").onclick = () => location.replace(location.pathname + "?v=" + Date.now());
+addEventListener("load", () => setTimeout(checkUpdate, 1500));
+document.addEventListener("visibilitychange", () => { if (!document.hidden) checkUpdate(); });
 "use strict";
 /* ---------- helpers ---------- */
 const $ = id => document.getElementById(id);
@@ -497,26 +516,30 @@ document.addEventListener("click", e => { const c = e.target.closest("[data-clos
 document.addEventListener("keydown", e => { if (e.key === "Escape") { const o = [...document.querySelectorAll(".sheet:not([hidden])")].pop(); if (o) closeSheet(o.id); } });
 
 /* ---------- food shapes ---------- */
+const servingLine = (label, per, k) => {
+  const lab = String(label || "").replace(/\s*\(?\b\d+(\.\d+)?\s*(g|ml|grm|mlt)\b\)?/gi, "").trim() || "1 serving";
+  return `${lab}: ${Math.round(per.calories * k)} cal · P ${r1(per.protein * k)} · C ${r1(per.carbs * k)} · F ${r1(per.fat * k)}`;
+};
 const usdaToFood = f => {
-  const sv = f.serving && /^g/i.test(f.serving.unit) && f.serving.size > 0 ? f.serving : null;
+  const sv = f.serving && /^(g|ml)/i.test(f.serving.unit) && f.serving.size > 0 ? f.serving : null;
   return {
     id: f.id, type: f.type,
     name: f.brand ? `${f.name} (${f.brand})` : f.name, unit: "g", denom: 100, per: f.per100, tag: f.type === "OFF" ? "Store item" : f.brand ? "" : "Generic",
     portions: sv ? [{ label: "serving", note: sv.household || "", grams: sv.size }] : [],
-    sub: `${f.brand ? f.brand + ", " : ""}per 100 g: ${f.per100.calories} cal, P ${f.per100.protein}, C ${f.per100.carbs}, F ${f.per100.fat}` + (f.serving ? `, serving ${f.serving.size} ${f.serving.unit}` : "")
+    sub: sv ? servingLine(sv.household, f.per100, sv.size / 100) : "Pick medium, cup, slice and more"
   };
 };
 const customToFood = c => ({
   name: c.name, unit: "serving", denom: 1, serving: c.serving || "1 serving", amount: 1, tag: "My food", barcode: c.barcode,
   per: { calories: num(c.calories), protein: num(c.protein), carbs: num(c.carbs), fat: num(c.fat) },
-  sub: `${c.serving || "1 serving"}: ${num(c.calories)} cal, P ${num(c.protein)}, C ${num(c.carbs)}, F ${num(c.fat)}`
+  sub: servingLine(c.serving, { calories: num(c.calories), protein: num(c.protein), carbs: num(c.carbs), fat: num(c.fat) }, 1)
 });
 const ingTotals = ings => ({ calories: sum(ings, "calories"), protein: sum(ings, "protein"), carbs: sum(ings, "carbs"), fat: sum(ings, "fat") });
 function recipePer(r) { const t = ingTotals(r.ingredients || []), s = num(r.servings) || 1; return { calories: r1(t.calories / s), protein: r1(t.protein / s), carbs: r1(t.carbs / s), fat: r1(t.fat / s) }; }
-const recipeToFood = r => { const p = recipePer(r); return { name: r.name, unit: "serving", denom: 1, serving: "1 serving", amount: 1, tag: "Recipe", per: p, sub: `Per serving: ${p.calories} cal, P ${p.protein}, C ${p.carbs}, F ${p.fat}` }; };
+const recipeToFood = r => { const p = recipePer(r); return { name: r.name, unit: "serving", denom: 1, serving: "1 serving", amount: 1, tag: "Recipe", per: p, sub: servingLine("1 serving", p, 1) }; };
 
 /* ---------- search (shared by Today and the recipe builder) ---------- */
-function renderResults(list, items, onPick, limit = 8, tail = null) {
+function renderResults(list, items, onPick, limit = 5, tail = null) {
   const more = items.length - limit;
   const lis = items.slice(0, limit).map(f => h("li", {}, h("button", { type: "button", onclick: () => onPick(f) }, f.name, f.tag ? h("span", { class: "tag" }, f.tag) : null, h("small", {}, f.sub))));
   if (more > 0) lis.push(h("li", {}, h("button", { type: "button", onclick: () => renderResults(list, items, onPick, items.length, tail) }, `Show ${more} more`)));
@@ -553,7 +576,7 @@ function makeSearcher(input, list, onPick, onMissing = null) {
     say(all.length ? "" : `No matches for “${q}”.`);
     const tail = onMissing ? () => h("li", { class: "miss" }, h("button", { type: "button", onclick: () => onMissing(q) }, `Can’t find it? Add “${q}” from the label`,
       h("small", {}, "Saved to My foods, so it shows up in search next time."))) : null;
-    renderResults(list, all, onPick, 8, tail);
+    renderResults(list, all, onPick, 5, tail);
   }
   input.addEventListener("input", () => {
     clearTimeout(timer); seq++;
