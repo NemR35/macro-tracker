@@ -81,6 +81,8 @@ label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
 .chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
 .chip{flex:none;max-width:210px;height:40px;padding:0 16px;background:#fff;border-radius:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
 
+.results li.miss button{color:var(--green);font-weight:600}
+.chip.fav::before{content:"★ ";color:var(--lemon)}
 .mchips{display:flex;flex-wrap:wrap;gap:8px}
 .mchip{height:36px;padding:0 14px;border-radius:18px;background:#fff;color:var(--mute);font-weight:500;font-size:14px;border:2px solid transparent}
 .mchip[aria-pressed=true]{background:var(--tint);color:var(--green);font-weight:700;border-color:var(--green)}
@@ -218,7 +220,7 @@ details summary{cursor:pointer;font-weight:600;padding:10px 0}
     <button type="button" id="scan" class="btn" style="width:48px;padding:0;flex:none" aria-label="Scan a barcode" title="Scan a barcode"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true" style="display:block;margin:auto"><path d="M2 5h2v14H2zM6 5h1v14H6zM9 5h2v14H9zM13 5h1v14h-1zM16 5h2v14h-2zM20 5h2v14h-2z"/></svg></button>
   </form>
   <p id="findMsg" role="status"></p>
-  <div class="row" style="justify-content:space-between"><span class="mute" id="addingTo"></span><button type="button" id="manualAdd" style="color:var(--green);font-size:14px;padding:4px 0">Add food manually</button></div>
+  <div class="row" style="justify-content:space-between"><span class="mute" id="addingTo"></span><button type="button" id="manualAdd" style="color:var(--green);font-size:14px;padding:4px 0">Quick add</button></div>
   <div id="scanner" hidden>
     <div id="reader"></div>
     <p id="scanMsg" role="status"></p>
@@ -341,7 +343,7 @@ details summary{cursor:pointer;font-weight:600;padding:10px 0}
   <label>Name<input id="fName" required></label>
   <label>Serving (for example, 1 bar or 100 g)<input id="fServing"></label>
   <label>Barcode (optional)<input id="fBarcode" inputmode="numeric"></label>
-  <p class="mute" style="margin:0">Enter the numbers for one serving.</p>
+  <p class="mute" style="margin:0" id="fHint">Enter the numbers for one serving.</p>
   <div class="grid4"><label>Calories<input id="fCal" type="number" min="0" step="any" inputmode="decimal" required></label><label>Protein g<input id="fP" type="number" min="0" step="any" inputmode="decimal"></label><label>Carbs g<input id="fC" type="number" min="0" step="any" inputmode="decimal"></label><label>Fat g<input id="fF" type="number" min="0" step="any" inputmode="decimal"></label></div>
   <div class="row"><button class="btn" style="flex:1" id="fSave">Save food</button><button type="button" class="btn alt" style="flex:1" data-close="foodSheet">Cancel</button></div>
   <button type="button" class="btn danger" id="fDelete" hidden>Delete food</button>
@@ -361,11 +363,12 @@ details summary{cursor:pointer;font-weight:600;padding:10px 0}
 
 <div class="sheet top" id="entrySheet" hidden><form class="panel" id="entryForm" role="dialog" aria-modal="true" aria-labelledby="eTitle">
   <h2 id="eTitle">Add food</h2><p class="smsg" role="status"></p>
-  <label>Name<input id="eName" required></label>
+  <label>Name<input id="eName" placeholder="Optional for a quick add"></label>
   <label id="eMealWrap">Meal<select id="eMeal"></select></label>
   <div id="eAmtWrap" class="row" style="align-items:flex-end"><label style="width:96px;flex:none">Amount<input id="eAmt" type="number" min="0" step="any" inputmode="decimal"></label><label style="flex:1">Unit<select id="eUnit"></select></label></div>
   <div class="grid4"><label>Calories<input id="eCal" type="number" min="0" step="any" inputmode="decimal" required></label><label>Protein g<input id="eP" type="number" min="0" step="any" inputmode="decimal"></label><label>Carbs g<input id="eC" type="number" min="0" step="any" inputmode="decimal"></label><label>Fat g<input id="eF" type="number" min="0" step="any" inputmode="decimal"></label></div>
   <div class="row"><button class="btn" style="flex:1" id="eSave">Add to log</button><button type="button" class="btn alt" style="flex:1" data-close="entrySheet">Cancel</button></div>
+  <button type="button" class="btn alt" id="eFav" hidden></button>
   <button type="button" class="btn danger" id="eDelete" hidden>Delete entry</button>
 </form></div>
 
@@ -464,6 +467,7 @@ async function loadWeights() { const { data, error } = await db.from("weights").
 async function loadTargets() {
   const { data, error } = await db.from("profiles").select("*");
   if (error) return fail("Couldn’t load targets", error);
+  if (Array.isArray(data[0]?.favorites)) { FAVS = data[0].favorites; try { localStorage.setItem("brimly.favs", JSON.stringify(FAVS)); } catch {} renderChips(); }
   const pm = cleanMeals(data[0]?.meals); if (pm && pm.length) { S.meals = pm; try { localStorage.setItem("brimly.meals", JSON.stringify(pm)); } catch {} }
   if (data[0]) S.targets = { calories: num(data[0].calories), protein: num(data[0].protein), carbs: num(data[0].carbs), fat: num(data[0].fat) };
   renderToday(); renderProgress();
@@ -497,7 +501,7 @@ const usdaToFood = f => {
   const sv = f.serving && /^g/i.test(f.serving.unit) && f.serving.size > 0 ? f.serving : null;
   return {
     id: f.id, type: f.type,
-    name: f.brand ? `${f.name} (${f.brand})` : f.name, unit: "g", denom: 100, per: f.per100, tag: f.brand ? "" : "Generic",
+    name: f.brand ? `${f.name} (${f.brand})` : f.name, unit: "g", denom: 100, per: f.per100, tag: f.type === "OFF" ? "Store item" : f.brand ? "" : "Generic",
     portions: sv ? [{ label: "serving", note: sv.household || "", grams: sv.size }] : [],
     sub: `${f.brand ? f.brand + ", " : ""}per 100 g: ${f.per100.calories} cal, P ${f.per100.protein}, C ${f.per100.carbs}, F ${f.per100.fat}` + (f.serving ? `, serving ${f.serving.size} ${f.serving.unit}` : "")
   };
@@ -512,13 +516,14 @@ function recipePer(r) { const t = ingTotals(r.ingredients || []), s = num(r.serv
 const recipeToFood = r => { const p = recipePer(r); return { name: r.name, unit: "serving", denom: 1, serving: "1 serving", amount: 1, tag: "Recipe", per: p, sub: `Per serving: ${p.calories} cal, P ${p.protein}, C ${p.carbs}, F ${p.fat}` }; };
 
 /* ---------- search (shared by Today and the recipe builder) ---------- */
-function renderResults(list, items, onPick, limit = 8) {
+function renderResults(list, items, onPick, limit = 8, tail = null) {
   const more = items.length - limit;
   const lis = items.slice(0, limit).map(f => h("li", {}, h("button", { type: "button", onclick: () => onPick(f) }, f.name, f.tag ? h("span", { class: "tag" }, f.tag) : null, h("small", {}, f.sub))));
-  if (more > 0) lis.push(h("li", {}, h("button", { type: "button", onclick: () => renderResults(list, items, onPick, items.length) }, `Show ${more} more`)));
+  if (more > 0) lis.push(h("li", {}, h("button", { type: "button", onclick: () => renderResults(list, items, onPick, items.length, tail) }, `Show ${more} more`)));
+  if (tail) lis.push(tail());
   list.replaceChildren(...lis);
 }
-function makeSearcher(input, list, onPick) {
+function makeSearcher(input, list, onPick, onMissing = null) {
   let seq = 0, timer; const cache = new Map();
   const local = q => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean), hit = n => words.every(w => n.toLowerCase().includes(w));
@@ -545,8 +550,10 @@ function makeSearcher(input, list, onPick) {
     }
     if (mine !== seq) return;
     const all = [...local(q), ...foods];
-    say(all.length ? "" : `No matches for “${q}”. Try fewer words, or add it by hand.`);
-    renderResults(list, all, onPick);
+    say(all.length ? "" : `No matches for “${q}”.`);
+    const tail = onMissing ? () => h("li", { class: "miss" }, h("button", { type: "button", onclick: () => onMissing(q) }, `Can’t find it? Add “${q}” from the label`,
+      h("small", {}, "Saved to My foods, so it shows up in search next time."))) : null;
+    renderResults(list, all, onPick, 8, tail);
   }
   input.addEventListener("input", () => {
     clearTimeout(timer); seq++;
@@ -562,7 +569,7 @@ let E = null;
 $("eMeal").replaceChildren(...MEALS.map(m => h("option", { value: m }, m)));
 const PORTIONS = new Map();
 async function getPortions(f) {
-  if (!f.id || f.type === "Branded") return [];
+  if (!f.id || f.type === "Branded" || f.type === "OFF") return [];
   if (PORTIONS.has(f.id)) return PORTIONS.get(f.id);
   try {
     const { data } = await db.functions.invoke("food-search", { body: { id: f.id } });
@@ -572,7 +579,7 @@ async function getPortions(f) {
 }
 function fillUnits(keep) {
   const f = E.food, sel = $("eUnit");
-  sel.replaceChildren(...E.units.map((u, i) => h("option", { value: i }, u.g ? "grams" : u.serv ? `servings (${f.serving})` : `${u.label}${u.note ? " · " + u.note : ""} (${r1(u.grams)} g)`)));
+  sel.replaceChildren(...E.units.map((u, i) => h("option", { value: i }, u.g ? "grams" : u.serv ? `servings (${f.serving})` : (u.note ? `${u.label} · ${u.note}` : u.label) + (/\d\s*(g|ml)\)?\s*$/i.test(u.note || "") ? "" : ` (${r1(u.grams)} g)`))));
   const at = keep != null ? E.units.findIndex(u => u.label === keep) : -1;
   sel.value = String(at >= 0 ? at : 0);
 }
@@ -591,7 +598,7 @@ function openEntry(o) {
       const own = (f.portions || []).map(p => ({ ...p }));
       E.units = [...own, { label: "grams", grams: 1, g: true }];
       fillUnits(); $("eAmt").value = own.length ? 1 : f.amount;
-      if (f.id && f.type !== "Branded") {
+      if (f.id && f.type !== "Branded" && f.type !== "OFF") {
         const mine = E;
         getPortions(f).then(list => {
           if (E !== mine || !list.length) return;
@@ -609,8 +616,9 @@ function openEntry(o) {
   }
   $("eSave").textContent = o.saveLabel || "Add to log";
   $("eDelete").hidden = !o.onDelete; $("eDelete").textContent = o.deleteLabel || "Delete entry";
+  $("eFav").hidden = !o.favable; if (o.favable) favLabel();
   openSheet("entrySheet");
-  (o.food ? $("eAmt") : $("eName").value ? $("eCal") : $("eName")).focus();
+  (o.food ? $("eAmt") : $("eName").value || o.title === "Quick add" ? $("eCal") : $("eName")).focus();
 }
 function scaleEntry() {
   const f = E?.food, a = num($("eAmt").value), u = E?.units?.[+$("eUnit").value]; if (!f || !u || !(a > 0)) return;
@@ -622,7 +630,8 @@ $("eAmt").addEventListener("input", () => { if (E) E.touched = true; scaleEntry(
 $("eUnit").addEventListener("change", () => { if (E) E.touched = true; scaleEntry(); });
 $("entryForm").onsubmit = async ev => {
   ev.preventDefault();
-  let name = $("eName").value.trim(); if (!name) return say("Enter a name.");
+  let name = $("eName").value.trim();
+  if (!name) { if (E.meal != null && num($("eCal").value) > 0) name = "Quick add"; else return say("Enter a name."); }
   const a = num($("eAmt").value);
   if (E.food) {
     const u = E.units[+$("eUnit").value];
@@ -644,19 +653,35 @@ async function addToLog(row) {
   S.open.delete(row.meal); renderToday(); todaySearch.clear(); S.meal = row.meal; renderAdding(); setTimeout(() => say(`Added to ${row.meal}.`), 0);
   return true;
 }
+/* ---------- favorites (snapshots of logged items; one tap to log again) ---------- */
+let FAVS = [];
+try { FAVS = JSON.parse(localStorage.getItem("brimly.favs")) || []; } catch {}
+const isFav = name => FAVS.some(f => f.name === name);
+function favLabel() { $("eFav").textContent = isFav($("eName").value.trim() || E?.name) ? "★ Remove from favorites" : "☆ Add to favorites"; }
+function saveFavs() {
+  try { localStorage.setItem("brimly.favs", JSON.stringify(FAVS)); } catch {}
+  db.from("profiles").upsert({ user_id: S.uid, favorites: FAVS }, { onConflict: "user_id" }).then(() => {}, () => {});
+  renderChips();
+}
+$("eFav").onclick = () => {
+  const name = $("eName").value.trim() || E?.name; if (!name) return say("Enter a name first.");
+  if (isFav(name)) { FAVS = FAVS.filter(f => f.name !== name); say(`Removed ${name} from favorites.`); }
+  else { FAVS = [{ name, calories: num($("eCal").value), protein: num($("eP").value), carbs: num($("eC").value), fat: num($("eF").value) }, ...FAVS].slice(0, 20); say(`★ ${name} is a favorite. It stays at the front of your quick picks.`); }
+  saveFavs(); favLabel();
+};
 const pickFood = f => openEntry({ title: "Add food", meal: S.meal, name: f.name, food: f, onSave: addToLog });
 const editEntry = e => openEntry({
-  title: "Edit entry", meal: mealOf(e), name: e.name, macros: e, saveLabel: "Save changes", deleteLabel: "Delete entry",
+  title: "Edit entry", meal: mealOf(e), name: e.name, macros: e, saveLabel: "Save changes", deleteLabel: "Delete entry", favable: true,
   onSave: async row => { const { error } = await db.from("entries").update(row).eq("id", e.id); if (error) { fail("Not saved", error); return false; } await Promise.all([loadEntries(), loadRecent()]); return true; },
   onDelete: async () => { const { error } = await db.from("entries").delete().eq("id", e.id); if (error) { fail("Couldn’t delete", error); return false; } await Promise.all([loadEntries(), loadRecent()]); return true; }
 });
 
 /* ---------- Today ---------- */
-const todaySearch = makeSearcher($("q"), $("results"), pickFood);
+const todaySearch = makeSearcher($("q"), $("results"), pickFood, q => { todaySearch.clear(); say(); openFood(null, "", { name: q.replace(/\b\w/g, c => c.toUpperCase()), thenLog: true }); });
 $("find").onsubmit = ev => { ev.preventDefault(); const q = $("q").value.trim(); if (q.length >= 2) todaySearch.run(q); };
 $("prevDay").onclick = () => { S.day = addDays(S.day, -1); loadEntries(); };
 $("nextDay").onclick = () => { S.day = addDays(S.day, 1); loadEntries(); };
-$("manualAdd").onclick = () => openEntry({ title: "Add food", meal: S.meal, name: "", onSave: addToLog });
+$("manualAdd").onclick = () => openEntry({ title: "Quick add", meal: S.meal, name: "", onSave: addToLog });
 const renderAdding = () => $("addingTo").textContent = `Adding to ${S.meal}`;
 
 function renderToday() {
@@ -748,11 +773,12 @@ async function copyYesterday(m) {
 }
 function renderChips() {
   const by = new Map();
-  S.recent.forEach((r, i) => { const o = by.get(r.name) || { row: r, n: 0, first: i }; o.n++; by.set(r.name, o); });
-  const top = [...by.values()].sort((a, b) => b.n - a.n || a.first - b.first).slice(0, 8);
+  S.recent.filter(r => r.name !== "Quick add").forEach((r, i) => { const o = by.get(r.name) || { row: r, n: 0, first: i }; o.n++; by.set(r.name, o); });
+  const favs = FAVS.map(f => ({ row: f, fav: true }));
+  const top = [...favs, ...[...by.values()].filter(o => !isFav(o.row.name)).sort((a, b) => b.n - a.n || a.first - b.first)].slice(0, Math.max(8, favs.length));
   $("chips").hidden = !top.length;
-  $("chips").replaceChildren(...top.map(o => h("button", { type: "button", class: "chip", title: o.row.name,
-    onclick: () => openEntry({ title: "Add again", meal: S.meal, name: o.row.name, macros: o.row, onSave: addToLog }) }, o.row.name)));
+  $("chips").replaceChildren(...top.map(o => h("button", { type: "button", class: o.fav ? "chip fav" : "chip", title: o.row.name,
+    onclick: () => openEntry({ title: o.fav ? "Log favorite" : "Add again", meal: S.meal, name: o.row.name, macros: o.row, onSave: addToLog, favable: true }) }, o.row.name)));
 }
 
 /* ---------- barcode scanning ---------- */
@@ -852,12 +878,12 @@ $("photo").onchange = async () => {
   } catch { say("Couldn’t read a barcode in that photo. Fill the frame with the barcode, hold steady, avoid glare, or type the number."); }
   try { reader.clear(); } catch {}
 };
-$("notFoundBtn").onclick = async () => { const c = lastCode; await stopScan(); openFood(null, c); };
+$("notFoundBtn").onclick = async () => { const c = lastCode; await stopScan(); openFood(null, c, { thenLog: true }); };
 
 /* ---------- My foods ---------- */
 $("fFoods").onclick = () => { S.ftab = "foods"; renderFoods(); };
 $("fRecipes").onclick = () => { S.ftab = "recipes"; renderFoods(); };
-$("newItem").onclick = () => S.ftab === "foods" ? openFood() : openRecipe();
+$("newItem").onclick = () => S.ftab === "foods" ? openFood(null, "") : openRecipe();
 function renderFoods() {
   const isF = S.ftab === "foods";
   $("fFoods").setAttribute("aria-pressed", isF); $("fRecipes").setAttribute("aria-pressed", !isF);
@@ -871,9 +897,13 @@ function renderFoods() {
     h("button", { type: "button", class: "btn soft", style: "height:40px;padding:0 16px;flex:none", onclick: () => openEntry({ title: "Add food", meal: S.meal, name: x.food.name, food: x.food, onSave: addToLog }) }, "Log")))
     : [h("p", { class: "mute", style: "text-align:center;margin:12px 0" }, isF ? "No foods yet. Add one, or save a scanned barcode that isn’t in the databases." : "No recipes yet.")]));
 }
-function openFood(c, barcode) {
-  $("fTitle").textContent = c ? "Edit food" : "New food";
-  $("fName").value = c?.name || ""; $("fServing").value = c?.serving || ""; $("fBarcode").value = c?.barcode || barcode || "";
+let foodThen = null;
+function openFood(c, barcode, o = {}) {
+  foodThen = o.thenLog ? "log" : null;
+  $("fTitle").textContent = c ? "Edit food" : o.thenLog ? "Add from the label" : "New food";
+  $("fHint").textContent = o.thenLog ? "Copy the Nutrition Facts for one serving. It’s saved to My foods, then you pick how much you had." : "Enter the numbers for one serving.";
+  $("fSave").textContent = o.thenLog ? "Save and log" : "Save food";
+  $("fName").value = c?.name || o.name || ""; $("fServing").value = c?.serving || ""; $("fBarcode").value = c?.barcode || barcode || "";
   $("fCal").value = c?.calories ?? ""; $("fP").value = c?.protein ?? ""; $("fC").value = c?.carbs ?? ""; $("fF").value = c?.fat ?? "";
   $("fDelete").hidden = !c; $("foodForm").dataset.id = c?.id || "";
   openSheet("foodSheet"); $("fName").focus();
@@ -884,9 +914,11 @@ $("foodForm").onsubmit = async ev => {
     calories: num($("fCal").value), protein: num($("fP").value), carbs: num($("fC").value), fat: num($("fF").value) };
   if (!row.name) return say("Enter a name.");
   const id = $("foodForm").dataset.id;
-  const { error } = id ? await db.from("foods").update(row).eq("id", id) : await db.from("foods").insert(row);
+  const { data, error } = id ? await db.from("foods").update(row).eq("id", id) : await db.from("foods").insert(row).select();
   if (error) return fail("Not saved", error);
-  closeSheet("foodSheet"); await loadFoods(); say("Saved.");
+  closeSheet("foodSheet"); await loadFoods(); say("Saved to My foods.");
+  const saved = !id && Array.isArray(data) ? data[0] : null;
+  if (foodThen === "log" && saved) { foodThen = null; pickFood(customToFood(saved)); }
 };
 $("fDelete").onclick = async () => {
   if (!confirm("Delete this food? Entries you already logged are not affected.")) return;
