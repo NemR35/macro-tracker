@@ -120,6 +120,21 @@ label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
 #syncPill{position:fixed;top:calc(8px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:70;background:var(--ink);color:var(--bg);border-radius:18px;padding:8px 16px;font:600 13px Outfit,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.2);max-width:calc(100% - 24px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #syncPill.ok{background:var(--green)}
 body.syncbar{padding-top:44px}
+#mic.listening{background:#D8404A;color:#fff;border-color:#D8404A;animation:micpulse 1.2s ease-out infinite}
+@keyframes micpulse{0%{box-shadow:0 0 0 0 rgba(216,64,74,.55)}100%{box-shadow:0 0 0 14px rgba(216,64,74,0)}}
+#q.listening{border-color:#D8404A}
+.wkban{background:var(--card);border-radius:18px;padding:12px 14px;display:flex;align-items:center;gap:10px;border:2px solid var(--line)}
+.wkban p{margin:0;flex:1;font-size:14px}.wkban b{font-family:Outfit,sans-serif}
+.wkban .x{width:32px;height:32px;border-radius:16px;color:var(--mute);flex:none}
+.wkgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.wkgrid div{background:var(--tint);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.wkgrid b{font:600 20px Outfit,sans-serif}.wkgrid span{font-size:13px;color:var(--mute)}
+.wkgrid .wide{grid-column:1/-1}
+.stbig{font:600 28px Outfit,sans-serif}
+.pitem{background:var(--card);border-radius:16px;padding:10px 12px;display:flex;align-items:center;gap:10px}
+.pitem input{width:22px;height:22px;flex:none;accent-color:var(--green)}
+.pitem .pt{flex:1;min-width:0}.pitem .pt b{display:block;font-weight:600;font-size:15px}.pitem .pt span{font-size:13px;color:var(--mute)}
+.pitem .chg{color:var(--link);font-weight:600;font-size:14px;flex:none}
 .wcard{background:var(--card);border-radius:22px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
 .wtitle{font:600 19px Outfit,sans-serif}
 .wbar{height:10px;border-radius:5px;background:var(--tint);overflow:hidden}
@@ -280,6 +295,7 @@ details summary{cursor:pointer;font-weight:600;padding:10px 0}
     <div class="bar" aria-hidden="true"><div id="segP" style="background:var(--peach)"></div><div id="segC" style="background:var(--lemon)"></div><div id="segF" style="background:var(--leaf)"></div></div>
     <div class="legend"><span><i style="background:var(--peach)"></i><em id="lgP" style="font-style:normal"></em></span><span><i style="background:var(--lemon)"></i><em id="lgC" style="font-style:normal"></em></span><span><i style="background:var(--leaf)"></i><em id="lgF" style="font-style:normal"></em></span></div>
   </div>
+  <div id="weekBanner" class="wkban" hidden></div>
   <form id="find" class="row">
     <input id="q" type="search" placeholder="Search foods to add" aria-label="Search foods">
     <button type="button" id="mic" class="btn alt" style="width:48px;padding:0;flex:none" aria-label="Say a food" title="Say a food" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="display:block;margin:auto"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
@@ -326,6 +342,11 @@ details summary{cursor:pointer;font-weight:600;padding:10px 0}
 <section id="s-progress" class="screen" data-screen hidden>
   <div><h1>Progress Overview</h1><div class="mute" id="pvSub"></div></div>
   <div class="seg" role="group" aria-label="Range"><button id="rg7" aria-pressed="true">7 days</button><button id="rg30" aria-pressed="false">30 days</button></div>
+  <section class="card" aria-label="Week in review" id="weekCard">
+    <div class="row" style="justify-content:space-between;align-items:baseline"><h2 style="font-size:19px">Week in review</h2><span class="mute" id="wkRange"></span></div>
+    <div class="seg" role="group" aria-label="Which week"><button type="button" id="wkLast" aria-pressed="true">Last week</button><button type="button" id="wkThis" aria-pressed="false">This week</button></div>
+    <div id="wkBody" class="wkgrid"></div>
+  </section>
   <section class="card" aria-label="Days on track">
     <h2 style="font-size:19px">Days on track</h2>
     <div class="tally"><div class="g-ok"><b id="nOk">0</b>On track</div><div class="g-mid"><b id="nMid">0</b>Close</div><div class="g-bad"><b id="nBad">0</b>Off track</div></div>
@@ -344,6 +365,12 @@ details summary{cursor:pointer;font-weight:600;padding:10px 0}
   <section class="card" aria-label="Vitamins and minerals">
     <div class="row" style="justify-content:space-between;align-items:baseline"><h2 style="font-size:19px">Vitamins and minerals</h2><span class="mute" id="pnCov"></span></div>
     <div id="pnRows" class="stack" style="gap:12px"></div>
+  </section>
+  <section class="card" aria-label="Smart calorie target">
+    <h2 style="font-size:19px">Smart calorie target</h2>
+    <p class="mute" style="margin:0">Compares what you ate with how your weight actually moved, to estimate what you really burn.</p>
+    <label>My goal<select id="stGoal"><option value="-1">Lose 1 lb a week</option><option value="-0.5">Lose ½ lb a week</option><option value="0">Maintain</option><option value="0.5">Gain ½ lb a week</option></select></label>
+    <div id="stBody" class="stack" style="gap:10px"></div>
   </section>
   <section class="card" aria-label="Weight trend">
     <div class="row" style="justify-content:space-between;align-items:baseline"><h2 style="font-size:19px">Weight trend</h2><span class="mute" id="trend"></span></div>
@@ -442,6 +469,14 @@ details summary{cursor:pointer;font-weight:600;padding:10px 0}
 <nav id="tabs" hidden aria-label="Main"><div></div></nav>
 
 <!-- SHEETS -->
+<div class="sheet" id="parseSheet" hidden><div class="panel" role="dialog" aria-modal="true" aria-labelledby="pTitle">
+  <h2 id="pTitle">Log these?</h2><p class="smsg" role="status"></p>
+  <p class="mute" style="margin:0" id="pSaid"></p>
+  <label>Meal<select id="pMeal"></select></label>
+  <div id="pList" class="stack" style="gap:8px"></div>
+  <p class="mute" style="margin:0;font-size:13px">Best matches from the food database. Tap Change to pick a different food or amount.</p>
+  <div class="row"><button type="button" class="btn" style="flex:1" id="pLog">Log</button><button type="button" class="btn alt" style="flex:1" data-close="parseSheet">Cancel</button></div>
+</div></div>
 <div class="sheet" id="foodSheet" hidden><form class="panel" id="foodForm" role="dialog" aria-modal="true" aria-labelledby="fTitle">
   <h2 id="fTitle">New food</h2><p class="smsg" role="status"></p>
   <label>Name<input id="fName" required></label>
@@ -481,8 +516,8 @@ details summary{cursor:pointer;font-weight:600;padding:10px 0}
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script src="config.js"></script>
 <script>
-const APP_VERSION = "2026.12.19-6";
-const APP_VERSION_NOTE = "Seasonal themes: Christmas, Snowy, Halloween, Beach";
+const APP_VERSION = "2026.12.19-7";
+const APP_VERSION_NOTE = "Listening indicator, smart calorie target, week in review, log a whole meal";
 document.querySelectorAll("[data-ver]").forEach(p => p.textContent = `Brimly version ${APP_VERSION}`);
 async function checkUpdate() {
   try {
@@ -854,15 +889,83 @@ if (SR) {
   $("mic").onclick = () => {
     if (rec) { rec.stop(); return; }
     rec = new SR(); rec.lang = "en-US"; rec.interimResults = true; rec.maxAlternatives = 1;
-    $("mic").setAttribute("aria-pressed", "true"); say("Listening… say a food, like “Sola plain bagel”.");
+    const on = v => { $("mic").classList.toggle("listening", v); $("q").classList.toggle("listening", v); $("mic").setAttribute("aria-pressed", String(v)); $("mic").setAttribute("aria-label", v ? "Stop listening" : "Say a food"); $("q").placeholder = v ? "Listening… speak now" : "Search foods to add"; };
+    on(true); say("Listening… say a food, or a whole meal like “two eggs and a Sola bagel”. Tap the red mic to stop.");
     rec.onresult = ev => { const t = [...ev.results].map(r => r[0].transcript).join(" ").trim(); $("q").value = t; if (ev.results[ev.results.length - 1].isFinal) $("q").dispatchEvent(new Event("input")); };
     rec.onerror = ev => say(ev.error === "not-allowed" || ev.error === "service-not-allowed" ? "Voice isn’t allowed here. Tap the search box and use the microphone key on your keyboard instead." : "Didn’t catch that. Try again, or use the keyboard’s microphone key.");
-    rec.onend = () => { rec = null; $("mic").removeAttribute("aria-pressed"); };
-    try { rec.start(); } catch { rec = null; say("Voice isn’t available here. Use the microphone key on your keyboard instead."); }
+    rec.onend = () => { rec = null; on(false); if (/^Listening/.test($("findMsg").textContent)) say(); };
+    try { rec.start(); } catch { rec = null; on(false); say("Voice isn’t available here. Use the microphone key on your keyboard instead."); }
   };
 }
 
-const loadAll = () => Promise.all([loadTargets(), loadEntries(), loadRecent(), loadFoods(), loadRecipes(), loadWeights(), loadDay(), loadSavedMeals()]);
+async function loadWeekDays() {
+  const { data } = await readOr(db.from("days").select("day,water_oz").gte("day", addDays(todayStr(), -15)), d => C.weekDays = d, () => C.weekDays || []);
+  S.weekDays = overlay(data || [], "days", r => r.day >= addDays(todayStr(), -15), "day"); renderProgress(); renderWeekBanner();
+}
+/* ---------- say or type a whole meal: AI splits it, the food database fills in the numbers ---------- */
+const looksLikeMeal = q => q.split(/\s+/).length >= 3 && /\band\b|,|\bwith\b|\bplus\b|^\d|\b(one|two|three|four|five|half)\b/i.test(q);
+let P = [];
+async function resolveItem(it) {
+  const words = it.search.toLowerCase().split(/\s+/).filter(Boolean), hit = n => words.every(w => n.toLowerCase().includes(w));
+  let f = [...S.foods.filter(x => hit(x.name)).map(customToFood), ...S.recipes.filter(r => hit(r.name)).map(recipeToFood)][0];
+  if (!f) {
+    const { data } = await db.functions.invoke("food-search", { body: { query: it.search } });
+    f = (data?.foods || []).map(usdaToFood)[0];
+  }
+  if (!f) return { it, f: null, on: false };
+  const units = f.unit === "g" ? [...(f.portions || []), ...(await getPortions(f)), { label: "grams", grams: 1, g: true }] : [{ label: "serving", grams: 1, serv: true }];
+  const unit = it.unit.replace(/(es|s)$/, "");
+  let u, a = it.amount, guess = false;
+  if (f.unit !== "g") u = units[0];
+  else if (/^(g|gram|grm)$/.test(unit)) u = units.at(-1);
+  else if (/^(oz|ounce)$/.test(unit)) { u = units.at(-1); a = r1(it.amount * 28.35); }
+  else u = units.find(x => !x.g && x.label.toLowerCase().includes(unit)) || units.find(x => x.label === "serving") || units.find(x => !x.g);
+  if (!u) { u = units.at(-1); a = 100 * it.amount; guess = true; }
+  return { it, f, on: true, guess, ...rowFor(f, a, u) };
+}
+function rowFor(f, a, u) {
+  const k = a * u.grams / f.denom, row = { name: nameFor(f.name, a, u), calories: Math.round(f.per.calories * k), protein: r1(f.per.protein * k), carbs: r1(f.per.carbs * k), fat: r1(f.per.fat * k) };
+  const mi = scaleMicro(f.micro, k); if (mi) row.micros = mi;
+  return { row };
+}
+async function parseMeal(text) {
+  if (!navigator.onLine) return say("Logging a whole meal needs a connection. Search one food at a time, or use quick picks.");
+  say("Reading your meal…");
+  let data, error;
+  try { ({ data, error } = await db.functions.invoke("food-search", { body: { parse: text } })); } catch (e) { error = e; }
+  if (error) return fail("Couldn’t read that", error);
+  if (data?.error === "not_configured") return say("Logging a whole sentence needs an AI key in Supabase (see the setup note). For now, search one food at a time.");
+  if (data?.error) return say(data.error);
+  const items = data?.items || [];
+  if (!items.length) return say("Didn’t find any foods in that. Try “2 eggs and 1 Sola bagel”.");
+  say(`Finding ${items.length} ${items.length === 1 ? "food" : "foods"}…`);
+  P = await Promise.all(items.map(resolveItem));
+  const meal = items.find(i => MEALS.includes(i.meal))?.meal || S.meal;
+  $("pMeal").replaceChildren(...MEALS.map(m => h("option", { value: m }, m))); $("pMeal").value = meal;
+  $("pSaid").textContent = `“${text}”`;
+  todaySearch.clear(); say(); renderParse(); openSheet("parseSheet");
+}
+function renderParse() {
+  const n = P.filter(x => x.on && x.row).length, kcal = P.filter(x => x.on && x.row).reduce((a, x) => a + x.row.calories, 0);
+  $("pList").replaceChildren(...P.map((x, i) => x.f
+    ? h("div", { class: "pitem" },
+        h("input", { type: "checkbox", checked: x.on, "aria-label": `Include ${x.row.name}`, onchange: e => { x.on = e.target.checked; renderParse(); } }),
+        h("div", { class: "pt" }, h("b", {}, splitEntry(x.row.name).name), h("span", {}, `${splitEntry(x.row.name).amt || "1 serving"} · ${fmt(x.row.calories)} kcal · P ${x.row.protein}${x.guess ? " · check amount" : ""}`)),
+        h("button", { type: "button", class: "chg", onclick: () => openEntry({ title: "Change item", meal: null, name: x.f.name, food: x.f, saveLabel: "Use this", onSave: async row => { x.row = row; x.guess = false; x.on = true; renderParse(); return true; } }) }, "Change"))
+    : h("div", { class: "pitem" }, h("div", { class: "pt" }, h("b", {}, `Not found: “${x.it.search}”`), h("span", {}, "Search for it separately, or add it from the label.")),
+        h("button", { type: "button", class: "chg", onclick: () => { closeSheet("parseSheet"); $("q").value = x.it.search; $("q").dispatchEvent(new Event("input")); } }, "Search"))));
+  $("pLog").disabled = !n; $("pLog").textContent = n ? `Log ${n} ${n === 1 ? "item" : "items"} · ${fmt(kcal)} kcal` : "Nothing selected";
+}
+$("pLog").onclick = async () => {
+  const m = $("pMeal").value, rows = P.filter(x => x.on && x.row).map(x => ({ ...x.row, id: uuid(), meal: m, eaten_on: S.day }));
+  if (!rows.length) return;
+  const { error } = await write({ t: "entries", op: "insert", row: rows }); if (error) return fail("Not saved", error);
+  closeSheet("parseSheet"); S.open.delete(m); await Promise.all([loadEntries(), loadRecent()]);
+  const ids = rows.map(r => r.id);
+  toast(`Logged ${rows.length} ${rows.length === 1 ? "item" : "items"} to ${m}`, async () => { await write({ t: "entries", op: "delete", ids }); await Promise.all([loadEntries(), loadRecent()]); });
+};
+
+const loadAll = () => Promise.all([loadTargets(), loadEntries(), loadRecent(), loadFoods(), loadRecipes(), loadWeights(), loadDay(), loadSavedMeals(), loadWeekDays()]);
 
 /* ---------- navigation ---------- */
 const TABS = [["today", "Today", "home"], ["foods", "My foods", "food"], ["progress", "Progress", "prog"], ["menu", "Menu", "menu"]];
@@ -950,6 +1053,7 @@ function makeSearcher(input, list, onPick, onMissing = null) {
     const tail = onMissing ? () => h("li", { class: "miss" }, h("button", { type: "button", onclick: () => onMissing(q) }, `Can’t find it? Add “${q}” from the label`,
       h("small", {}, "Saved to My foods, so it shows up in search next time."))) : null;
     renderResults(list, all, onPick, 5, tail);
+    if (onMissing && looksLikeMeal(q)) list.prepend(h("li", { class: "miss" }, h("button", { type: "button", onclick: () => parseMeal(q) }, `Log each food in “${q}”`, h("small", {}, "Splits it into separate items you can review first."))));
   }
   input.addEventListener("input", () => {
     clearTimeout(timer); seq++;
@@ -1032,9 +1136,7 @@ $("entryForm").onsubmit = async ev => {
   const micros = currentMicros();
   if (E.food) {
     const u = E.units[+$("eUnit").value];
-    if (u.g) name = `${name}, ${a} g`;
-    else if (u.serv) name = a !== 1 ? `${name} × ${a}` : name;
-    else name = `${name}, ${a} ${u.label}${a !== 1 && !/s$/.test(u.label) && u.label !== "serving" ? "" : ""} (${r1(a * u.grams)} g)`;
+    name = nameFor(name, a, u);
   }
   const row = { name, calories: num($("eCal").value), protein: num($("eP").value), carbs: num($("eC").value), fat: num($("eF").value) };
   if (E.meal != null) row.meal = $("eMeal").value;
@@ -1042,6 +1144,11 @@ $("entryForm").onsubmit = async ev => {
   $("eSave").disabled = true;
   try { if (await E.onSave(row)) closeSheet("entrySheet"); } finally { $("eSave").disabled = false; }
 };
+function nameFor(name, a, u) {
+  if (u.g) return `${name}, ${r1(a)} g`;
+  if (u.serv) return a !== 1 ? `${name} × ${a}` : name;
+  return `${name}, ${a} ${u.label} (${r1(a * u.grams)} g)`;
+}
 function currentMicros() {
   if (E?.food) { const u = E.units?.[+$("eUnit").value], a = num($("eAmt").value); return u && a > 0 ? scaleMicro(E.food.micro, a * u.grams / E.food.denom) : null; }
   const m = E?.macros; if (!hasMicro(m?.micros)) return null;
@@ -1098,7 +1205,7 @@ function renderToday() {
   const mk = p * 4 + c * 4 + f * 9, scale = mk > 0 ? Math.min(1, cal / t.calories) * 100 / mk : 0;
   $("segP").style.width = p * 4 * scale + "%"; $("segC").style.width = c * 4 * scale + "%"; $("segF").style.width = f * 9 * scale + "%";
   $("lgP").textContent = `Protein ${fmt(p)} g`; $("lgC").textContent = `Carbs ${fmt(c)} g`; $("lgF").textContent = `Fat ${fmt(f)} g`;
-  renderAdding(); renderNutrients();
+  renderAdding(); renderNutrients(); if (typeof renderWeekBanner === "function") renderWeekBanner();
   const shown = MEALS.filter(m => S.meals.includes(m) || e.some(x => mealOf(x) === m));
   $("mealChips").replaceChildren(...MEALS.map(m => h("button", { type: "button", class: "mchip", "aria-pressed": shown.includes(m), onclick: () => toggleMeal(m) }, m)));
   $("meals").replaceChildren(...shown.map(m => {
@@ -1436,12 +1543,105 @@ function renderProgressNutrients(days) {
   if (!withData.length) { $("pnCov").textContent = ""; return $("pnRows").replaceChildren(h("p", { class: "mute", style: "margin:0" }, "Averages appear once you’ve logged foods that carry nutrient data.")); }
   const t = addMicros(rows), nd = logged.length || 1, avg = k => (t[k] || 0) / nd;
   $("pnCov").textContent = `${Math.round(withData.length / rows.length * 100)}% of items have data`;
-  const low = NUTS.map(n => ({ n, pct: avg(n[0]) / nutTarget(n) })).sort((a, b) => a.pct - b.pct).slice(0, 4);
+  const have = new Set(withData.flatMap(r => Object.keys(r.micros)));
+  const low = NUTS.filter(n => have.has(n[0])).map(n => ({ n, pct: avg(n[0]) / nutTarget(n) })).sort((a, b) => a.pct - b.pct).slice(0, 4);
   $("pnRows").replaceChildren(
-    h("div", { class: "nhead" }, `Lowest, daily average over ${nd} logged ${nd === 1 ? "day" : "days"}`), ...low.map(({ n }) => nutRow(n[1], avg(n[0]), nutTarget(n), n[2], false)),
+    h("div", { class: "nhead" }, `Lowest, daily average over ${nd} logged ${nd === 1 ? "day" : "days"} (nutrients your foods report)`), ...low.map(({ n }) => nutRow(n[1], avg(n[0]), nutTarget(n), n[2], false)),
     h("div", { class: "nhead" }, "Keep under"), ...LIMITS.map(n => nutRow(n[1], avg(n[0]), n[3], n[2], true)));
 }
+/* ---------- week in review ---------- */
+const mondayOf = d => addDays(d, -((parseDay(d).getDay() + 6) % 7));
+function weekStats(start) {
+  const today = todayStr(), days = Array.from({ length: 7 }, (_, i) => addDays(start, i)).filter(d => d <= today);
+  const rows = S.recent.filter(r => days.includes(r.eaten_on)), t = S.targets;
+  const by = {}; rows.forEach(r => { const o = by[r.eaten_on] ||= { cal: 0, p: 0 }; o.cal += num(r.calories); o.p += num(r.protein); });
+  const logged = days.filter(d => by[d]?.cal > 0), done = logged.filter(d => d !== today);
+  const avg = k => logged.length ? logged.reduce((a, d) => a + by[d][k], 0) / logged.length : 0;
+  const onTrack = done.filter(d => dayStatus(by[d].cal, t.calories) === "ok").length;
+  const ws = S.weights.filter(w => w.weighed_on >= start && w.weighed_on <= days.at(-1));
+  const wDelta = ws.length >= 2 ? num(ws.at(-1).pounds) - num(ws[0].pounds) : null;
+  const water = (S.weekDays || []).filter(d => days.includes(d.day) && num(d.water_oz) > 0);
+  const wAvg = water.length ? water.reduce((a, d) => a + num(d.water_oz), 0) / water.length : null;
+  const mt = addMicros(rows), withM = rows.some(r => hasMicro(r.micros));
+  const have = new Set(rows.flatMap(r => hasMicro(r.micros) ? Object.keys(r.micros) : []));
+  const low = withM && logged.length ? NUTS.filter(n => have.has(n[0])).map(n => ({ n, pct: (mt[n[0]] || 0) / logged.length / nutTarget(n) })).sort((a, b) => a.pct - b.pct)[0] || null : null;
+  return { days, logged, done, onTrack, cal: avg("cal"), p: avg("p"), wDelta, wAvg, low, end: addDays(start, 6) };
+}
+function renderWeek() {
+  const last = S.week !== "this", start = last ? addDays(mondayOf(todayStr()), -7) : mondayOf(todayStr()), w = weekStats(start), t = S.targets;
+  $("wkLast").setAttribute("aria-pressed", last); $("wkThis").setAttribute("aria-pressed", !last);
+  const md = d => parseDay(d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  $("wkRange").textContent = `${md(start)} – ${md(w.end)}`;
+  if (!w.logged.length) return $("wkBody").replaceChildren(h("p", { class: "mute wide", style: "margin:0" }, "Nothing logged this week yet."));
+  const box = (big, small, wide) => h("div", wide ? { class: "wide" } : {}, h("b", {}, big), h("span", {}, small));
+  $("wkBody").replaceChildren(
+    box(`${w.onTrack} of ${w.done.length || 0}`, last ? "days on track" : "finished days on track"),
+    box(`${fmt(Math.round(w.cal))}`, `avg kcal · target ${fmt(t.calories)}`),
+    box(`${fmt(Math.round(w.p))} g`, `avg protein · target ${fmt(t.protein)} g`),
+    box(w.wDelta == null ? "–" : `${w.wDelta > 0 ? "+" : ""}${r1(w.wDelta)} lb`, w.wDelta == null ? "weigh in twice to see change" : "weight change"),
+    box(w.wAvg == null ? "–" : `${fmt(Math.round(w.wAvg))} oz`, w.wAvg == null ? "no water logged" : `avg water · goal ${fmt(WATER_GOAL)} oz`),
+    box(w.low ? w.low.n[1] : "–", w.low ? `lowest nutrient · ${Math.round(w.low.pct * 100)}% of target` : "log database foods to see nutrients"),
+    h("p", { class: "mute wide", style: "margin:0" }, `${w.logged.length} of ${w.days.length} days logged.`));
+}
+function renderWeekBanner() {
+  const today = todayStr(), mon = mondayOf(today), dow = (parseDay(today).getDay() + 6) % 7;
+  let seen = ""; try { seen = localStorage.getItem("brimly.weekSeen") || ""; } catch {}
+  const w = weekStats(addDays(mon, -7));
+  if (dow > 2 || seen === mon || !w.logged.length || S.day !== today) return $("weekBanner").hidden = true;
+  $("weekBanner").hidden = false;
+  $("weekBanner").replaceChildren(
+    h("p", {}, h("b", {}, "Your week in review: "), `${w.onTrack} of ${w.done.length} days on track, ${fmt(Math.round(w.cal))} kcal and ${fmt(Math.round(w.p))} g protein a day.`),
+    h("button", { type: "button", class: "btn soft", style: "height:38px;padding:0 12px;flex:none", onclick: () => { S.week = "last"; show("progress"); document.getElementById("weekCard").scrollIntoView(); } }, "See"),
+    h("button", { type: "button", class: "x", "aria-label": "Dismiss", onclick: () => { try { localStorage.setItem("brimly.weekSeen", mon); } catch {} $("weekBanner").hidden = true; } }, "✕"));
+}
+$("wkLast").onclick = () => { S.week = "last"; renderWeek(); };
+$("wkThis").onclick = () => { S.week = "this"; renderWeek(); };
+
+/* ---------- smart calorie target: intake vs actual weight change (about 3,500 kcal per lb) ---------- */
+let GOAL_RATE = "-0.5"; try { GOAL_RATE = localStorage.getItem("brimly.goalRate") ?? "-0.5"; } catch {}
+function smartTarget() {
+  const today = todayStr(), start = addDays(today, -28), t = S.targets;
+  const by = {}; S.recent.forEach(r => { if (r.eaten_on >= start && r.eaten_on < today) by[r.eaten_on] = (by[r.eaten_on] || 0) + num(r.calories); });
+  const full = Object.values(by).filter(c => c >= t.calories * 0.5); // skip days that look half-logged
+  const ws = S.weights.filter(w => w.weighed_on >= start && w.weighed_on <= today)
+    .map(w => [(parseDay(w.weighed_on) - parseDay(start)) / 864e5, num(w.pounds)]);
+  const span = ws.length ? ws.at(-1)[0] - ws[0][0] : 0;
+  const need = { days: 10, weighs: 4, span: 14 };
+  if (full.length < need.days || ws.length < need.weighs || span < need.span) return { ready: false, full: full.length, weighs: ws.length, span: Math.round(span), need };
+  const n = ws.length, mx = ws.reduce((a, p) => a + p[0], 0) / n, my = ws.reduce((a, p) => a + p[1], 0) / n;
+  const slope = ws.reduce((a, p) => a + (p[0] - mx) * (p[1] - my), 0) / ws.reduce((a, p) => a + (p[0] - mx) ** 2, 0); // lb per day
+  const intake = full.reduce((a, c) => a + c, 0) / full.length, burn = intake - slope * 3500;
+  const rate = num(GOAL_RATE), raw = burn + rate * 500, target = Math.max(1200, Math.round(raw / 10) * 10);
+  return { ready: true, intake, burn, perWeek: slope * 7, target, floored: raw < 1200, days: full.length, weighs: n };
+}
+function renderSmart() {
+  $("stGoal").value = GOAL_RATE;
+  const r = smartTarget(), t = S.targets;
+  if (!r.ready) return $("stBody").replaceChildren(
+    h("p", { style: "margin:0" }, "Not enough data yet. In the last 4 weeks it needs:"),
+    h("p", { class: "mute", style: "margin:0" }, `• ${Math.min(r.full, r.need.days)} of ${r.need.days} fully logged days`),
+    h("p", { class: "mute", style: "margin:0" }, `• ${Math.min(r.weighs, r.need.weighs)} of ${r.need.weighs} weigh-ins, spread over at least 2 weeks (now ${r.span} days)`),
+    h("p", { class: "mute", style: "margin:0" }, "Weighing in at the same time each morning gives the best result."));
+  const dir = Math.abs(r.perWeek) < 0.1 ? "holding steady" : `${r.perWeek < 0 ? "down" : "up"} ${r1(Math.abs(r.perWeek))} lb a week`;
+  const same = Math.abs(r.target - t.calories) < 25;
+  $("stBody").replaceChildren(...[
+    h("div", {}, h("span", { class: "mute" }, "You burn about"), h("div", { class: "stbig" }, `${fmt(Math.round(r.burn / 10) * 10)} kcal a day`)),
+    h("p", { class: "mute", style: "margin:0" }, `From ${r.days} logged days averaging ${fmt(Math.round(r.intake))} kcal, while your weight was ${dir} (${r.weighs} weigh-ins).`),
+    h("div", {}, h("span", { class: "mute" }, "Suggested target for your goal"), h("div", { class: "stbig" }, `${fmt(r.target)} kcal`)),
+    r.floored ? h("p", { class: "mute", style: "margin:0" }, "Held at 1,200 kcal, a common minimum. Consider a slower goal.") : null,
+    same ? h("p", { class: "mute", style: "margin:0" }, "Your current target already matches.") :
+      h("button", { type: "button", class: "btn", onclick: async () => {
+        const nt = { ...S.targets, calories: r.target };
+        const { error } = await db.from("profiles").upsert({ user_id: S.uid, ...nt, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+        if (error) return fail("Not saved", error);
+        S.targets = nt; renderToday(); renderProgress(); say(`Calorie target set to ${fmt(r.target)}. Protein, carbs and fat stay as they were; adjust them in Targets if you like.`);
+      } }, `Use ${fmt(r.target)} kcal (now ${fmt(t.calories)})`),
+    h("p", { class: "mute", style: "margin:0;font-size:13px" }, "An estimate: water weight and missed logging can swing it. It updates as you keep logging.")].filter(Boolean));
+}
+$("stGoal").onchange = () => { GOAL_RATE = $("stGoal").value; try { localStorage.setItem("brimly.goalRate", GOAL_RATE); } catch {} renderSmart(); };
+
 function renderProgress() {
+  renderWeek(); renderSmart();
   const t = S.targets, today = todayStr(), n = S.range || 7;
   const by = {};
   S.recent.forEach(r => { const o = by[r.eaten_on] || (by[r.eaten_on] = { cal: 0, p: 0, c: 0, f: 0 }); o.cal += num(r.calories); o.p += num(r.protein); o.c += num(r.carbs); o.f += num(r.fat); });
